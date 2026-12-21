@@ -36,8 +36,9 @@ command -v "$PHP" >/dev/null 2>&1 || die "PHP not found. Install PHP 8.2 or newe
 say "Using PHP $("$PHP" -r 'echo PHP_VERSION;') ($PHP)"
 
 missing=""
+modules="$("$PHP" -m | tr -d '\r')"   # read once: "php -m | grep -q" can fail on SIGPIPE under pipefail
 for ext in ctype curl dom fileinfo mbstring openssl pdo_mysql tokenizer xml; do
-    "$PHP" -m | tr -d '\r' | grep -qix "$ext" || missing="$missing $ext"
+    grep -qix "$ext" <<<"$modules" || missing="$missing $ext"
 done
 [ -z "$missing" ] || die "Missing PHP extensions:$missing
     aaPanel > App Store > PHP $("$PHP" -r 'echo PHP_MAJOR_VERSION.".".PHP_MINOR_VERSION;') > Setting > Install extensions"
@@ -52,8 +53,8 @@ done
 
 # ---------------------------------------------------------------- code
 command -v git >/dev/null 2>&1 || die "git is not installed. Install it first (apt install git, or yum install git)."
-git config --global --get-all safe.directory 2>/dev/null | grep -qxF "$APP_DIR" \
-    || git config --global --add safe.directory "$APP_DIR"
+safe_dirs="$(git config --global --get-all safe.directory 2>/dev/null || true)"
+grep -qxF "$APP_DIR" <<<"$safe_dirs" || git config --global --add safe.directory "$APP_DIR"
 
 if [ ! -d .git ]; then
     say "Getting the code from $REPO_URL"
@@ -67,7 +68,7 @@ say "Code is at $(git log -1 --format='%h %s')"
 # ---------------------------------------------------------------- composer
 export COMPOSER_ALLOW_SUPERUSER=1
 COMPOSER_BIN="$(command -v composer || true)"
-if [ -n "$COMPOSER_BIN" ] && head -n1 "$COMPOSER_BIN" | grep -q php; then
+if [ -n "$COMPOSER_BIN" ] && grep -q php <<<"$(head -n1 "$COMPOSER_BIN")"; then
     composer_run() { "$PHP" "$COMPOSER_BIN" "$@"; }
 else
     if [ ! -f composer.phar ]; then
