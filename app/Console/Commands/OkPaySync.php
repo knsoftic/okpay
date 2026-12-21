@@ -3,12 +3,12 @@
 namespace App\Console\Commands;
 
 use App\Models\OkpayOrder;
-use App\Services\OkPay\OkPayException;
-use App\Services\OkPay\OkPayService;
+use App\Services\Payments\Gateways;
+use App\Services\Payments\PaymentException;
 use Illuminate\Console\Command;
 
 /**
- * Settles pending orders whose callback never arrived by asking OKPAY for
+ * Settles pending orders whose callback never arrived by asking their gateway for
  * their status. Scheduled every five minutes in routes/console.php.
  */
 class OkPaySync extends Command
@@ -17,9 +17,9 @@ class OkPaySync extends Command
         {--older-than=5 : Only orders created at least this many minutes ago}
         {--limit=100 : Most orders to check in one run}';
 
-    protected $description = 'Query OKPAY for pending orders and update their status';
+    protected $description = 'Ask the gateway (OKPAY or HaoxPay) about pending orders and update their status';
 
-    public function handle(OkPayService $okpay): int
+    public function handle(Gateways $gateways): int
     {
         $orders = OkpayOrder::pending()
             ->where('created_at', '<=', now()->subMinutes((int) $this->option('older-than')))
@@ -31,10 +31,10 @@ class OkPaySync extends Command
 
         foreach ($orders as $order) {
             try {
-                $okpay->refresh($order);
-                $this->line("{$order->type} {$order->out_trade_no}: {$order->status}");
-            } catch (OkPayException $e) {
-                $this->warn("{$order->type} {$order->out_trade_no}: {$e->getMessage()}");
+                $gateways->for($order)->refresh($order);
+                $this->line("{$order->gateway} {$order->type} {$order->out_trade_no}: {$order->status}");
+            } catch (PaymentException $e) {
+                $this->warn("{$order->gateway} {$order->type} {$order->out_trade_no}: {$e->getMessage()}");
             }
         }
 

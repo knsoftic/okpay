@@ -5,22 +5,26 @@
 @section('content')
     <header>
         <h1>
-            OKPAY dashboard
+            Payments dashboard
             @if ($mock)
-                <span class="tag mock">Mock gateway · local test</span>
-            @else
-                <span class="tag live">Real OKPAY</span>
+                <span class="tag mock">OKPAY mock · local test</span>
             @endif
         </h1>
         <form class="balance" method="get">
             <span class="muted">Balance</span>
-            <select name="currency" onchange="this.form.submit()" style="width:auto">
-                @foreach (array_keys($channels['payin']) as $cur)
+            <select name="gateway" aria-label="Gateway" style="width:auto"
+                    onchange="this.form.currency.disabled = true; this.form.submit()">
+                @foreach ($gatewayLabels as $name => $label)
+                    <option value="{{ $name }}" @selected($name === $gateway)>{{ $label }}</option>
+                @endforeach
+            </select>
+            <select name="currency" aria-label="Currency" onchange="this.form.submit()" style="width:auto">
+                @foreach ($currencies as $cur)
                     <option value="{{ $cur }}" @selected($cur === $currency)>{{ $cur }}</option>
                 @endforeach
             </select>
             @if ($balanceError)
-                <span class="muted">{{ $balanceError }}</span>
+                <span class="muted">{{ \Illuminate\Support\Str::limit($balanceError, 80) }}</span>
             @else
                 <strong>{{ number_format((float) $balance, 2) }}</strong>
             @endif
@@ -34,6 +38,14 @@
                 <form method="post" action="{{ route('okpay.web.'.$type) }}" data-type="{{ $type }}">
                     @csrf
                     <input type="hidden" name="form" value="{{ $type }}">
+                    <div class="field">
+                        <label>Gateway</label>
+                        <select name="gateway" data-role="gateway">
+                            @foreach ($gatewayLabels as $name => $label)
+                                <option value="{{ $name }}" @selected($name === $gateway)>{{ $label }}</option>
+                            @endforeach
+                        </select>
+                    </div>
                     <div class="row">
                         <div class="field">
                             <label>Currency</label>
@@ -62,13 +74,14 @@
             <table>
                 <thead>
                 <tr>
-                    <th>Type</th><th>Order no.</th><th>Channel</th><th class="num">Amount</th><th class="num">Paid</th>
-                    <th class="num">Net</th><th>Status</th><th>OKPAY message</th><th>Created</th><th>Actions</th>
+                    <th>Gateway</th><th>Type</th><th>Order no.</th><th>Channel</th><th class="num">Amount</th><th class="num">Paid</th>
+                    <th class="num">Net</th><th>Status</th><th>Gateway message</th><th>Created</th><th>Actions</th>
                 </tr>
                 </thead>
                 <tbody>
                 @forelse ($orders as $order)
                     <tr>
+                        <td>{{ $gatewayLabels[$order->gateway] ?? $order->gateway }}</td>
                         <td class="type">{{ $order->type }}</td>
                         <td>{{ $order->out_trade_no }}</td>
                         <td>{{ $order->currency }} · {{ $order->pay_type }}</td>
@@ -83,7 +96,7 @@
                                 @if ($order->isPending() && $order->isPayin() && $order->pay_url)
                                     <a class="btn btn-sm btn-ghost" href="{{ $order->pay_url }}">Open cashier</a>
                                 @endif
-                                @if ($mock && $order->isPending() && ! $order->isPayin() && $order->transaction_id)
+                                @if ($mock && $order->gateway === 'okpay' && $order->isPending() && ! $order->isPayin() && $order->transaction_id)
                                     <form method="post" action="{{ route('okpay.mock.payout.settle', [$order->transaction_id, 'success']) }}">
                                         @csrf<button class="btn-sm btn-green">Mock: paid</button>
                                     </form>
@@ -98,7 +111,7 @@
                         </td>
                     </tr>
                 @empty
-                    <tr><td colspan="10" class="empty">No orders yet. Create a deposit or a payout above.</td></tr>
+                    <tr><td colspan="11" class="empty">No orders yet. Create a deposit or a payout above.</td></tr>
                 @endforelse
                 </tbody>
             </table>
@@ -108,30 +121,45 @@
 
 @push('scripts')
 <script>
+    // gateway => payin|payout => currency => pay type => required fields
     const channels = @json($channels);
     const old = @json(old());
 
-    // Friendlier labels for OKPAY's generic field names, per order type and currency.
+    // Friendlier labels for the generic field names, per gateway, order type and currency.
     const baseLabels = {
         account: 'Account / wallet number', userName: 'Beneficiary name', bankCode: 'Bank code',
         phone: 'Phone', email: 'Email', realname: 'Username',
         reserve1: 'reserve1', reserve2: 'reserve2', reserve3: 'reserve3',
     };
     const labels = {
-        payin: {
-            TRY: { reserve1: 'Bank code', reserve2: 'First name', reserve3: 'Last name' },
-            KRW: { reserve1: 'First name', reserve2: 'Last name' },
+        okpay: {
+            payin: {
+                TRY: { reserve1: 'Bank code', reserve2: 'First name', reserve3: 'Last name' },
+                KRW: { reserve1: 'First name', reserve2: 'Last name' },
+            },
+            payout: {
+                INR: { reserve1: 'IFSC code' },
+                PHP: { reserve1: 'Bank code' },
+                TRY: { account: 'IBAN', reserve1: 'First name', reserve2: 'Last name' },
+                KRW: { reserve1: 'First name', reserve2: 'Last name' },
+            },
         },
-        payout: {
-            INR: { reserve1: 'IFSC code' },
-            PHP: { reserve1: 'Bank code' },
-            TRY: { account: 'IBAN', reserve1: 'First name', reserve2: 'Last name' },
-            KRW: { reserve1: 'First name', reserve2: 'Last name' },
+        haoxpay: {
+            payin: {},
+            payout: {
+                INR: { account: 'UPI ID (UPI) or bank account (IMPS)', bankCode: 'IFSC code', userName: 'Beneficiary name (English letters)' },
+                BDT: { account: 'Wallet phone number' },
+                PKR: { account: 'Wallet phone / bank account', bankCode: 'Bank code (e.g. MEEZAN_BANK)' },
+                PHP: { account: 'Wallet phone (09…) / bank account', bankCode: 'Bank code (e.g. BNORP, GRABPAY)' },
+                IDR: { account: 'Bank account / wallet phone', bankCode: 'Bank or wallet code (e.g. BCA, OVO)' },
+                VND: { account: 'Bank account', bankCode: 'Bank code (e.g. VIETCOMBANK)' },
+            },
         },
     };
 
     document.querySelectorAll('form[data-type]').forEach((form) => {
         const type = form.dataset.type;
+        const gateway = form.querySelector('[data-role=gateway]');
         const currency = form.querySelector('[data-role=currency]');
         const payType = form.querySelector('[data-role=pay_type]');
         const extra = form.querySelector('[data-role=extra]');
@@ -141,15 +169,17 @@
             select.innerHTML = '';
             values.forEach((v) => select.add(new Option(v, v, false, v === selected)));
         };
+        const list = () => channels[gateway.value][type];
 
         const renderFields = () => {
-            const fields = (channels[type][currency.value] || {})[payType.value] || [];
+            const fields = (list()[currency.value] || {})[payType.value] || [];
+            const named = ((labels[gateway.value] || {})[type] || {})[currency.value] || {};
             extra.innerHTML = '';
             fields.forEach((name) => {
                 const wrap = document.createElement('div');
                 wrap.className = 'field';
                 const label = document.createElement('label');
-                label.textContent = (labels[type][currency.value] || {})[name] || baseLabels[name] || name;
+                label.textContent = named[name] || baseLabels[name] || name;
                 const input = document.createElement('input');
                 input.name = name;
                 input.required = true;
@@ -161,12 +191,20 @@
         };
 
         const renderPayTypes = () => {
-            fill(payType, Object.keys(channels[type][currency.value] || {}), mine.pay_type);
+            fill(payType, Object.keys(list()[currency.value] || {}), mine.pay_type);
             renderFields();
         };
 
-        fill(currency, Object.keys(channels[type]), mine.currency || 'PKR');
-        renderPayTypes();
+        const renderCurrencies = () => {
+            const currencies = Object.keys(list());
+            const wanted = mine.currency || 'PKR';
+            fill(currency, currencies, currencies.includes(wanted) ? wanted : currencies[0]);
+            renderPayTypes();
+        };
+
+        if (mine.gateway && channels[mine.gateway]) gateway.value = mine.gateway;
+        renderCurrencies();
+        gateway.addEventListener('change', renderCurrencies);
         currency.addEventListener('change', renderPayTypes);
         payType.addEventListener('change', renderFields);
     });

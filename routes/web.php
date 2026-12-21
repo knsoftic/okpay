@@ -5,6 +5,7 @@ use App\Http\Controllers\Admin\AuthController;
 use App\Http\Controllers\OkPay\DashboardController;
 use App\Http\Controllers\OkPay\MockGatewayController;
 use App\Http\Controllers\OkPay\SettingsController;
+use App\Services\Payments\Gateways;
 use Illuminate\Support\Facades\Route;
 
 Route::redirect('/', '/okpay');
@@ -23,7 +24,7 @@ Route::middleware('signed:relative')->controller(AdminSetupController::class)->g
     Route::post('admin/setup', 'store')->middleware('throttle:5,1')->name('admin.setup.store');
 });
 
-// Admin panel: dashboard (balance, orders, test deposit/payout) and OKPAY settings.
+// Admin panel: dashboard (balance, orders, test deposit/payout) and Settings for each gateway.
 Route::middleware('auth')->prefix('okpay')->name('okpay.web.')->group(function () {
     Route::controller(DashboardController::class)->group(function () {
         Route::get('/', 'index')->name('index');
@@ -34,7 +35,7 @@ Route::middleware('auth')->prefix('okpay')->name('okpay.web.')->group(function (
 
     Route::controller(SettingsController::class)->group(function () {
         Route::get('settings', 'edit')->name('settings');
-        Route::put('settings', 'update')->name('settings.update');
+        Route::put('settings/{gateway}', 'update')->whereIn('gateway', [Gateways::OKPAY, Gateways::HAOXPAY])->name('settings.update');
         Route::post('settings/api-token', 'regenerateToken')->name('settings.token');
         Route::put('settings/pin', 'updatePin')->name('settings.pin');
     });

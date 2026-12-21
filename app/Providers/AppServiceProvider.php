@@ -2,8 +2,9 @@
 
 namespace App\Providers;
 
+use App\Services\HaoxPay\HaoxPayClient;
 use App\Services\OkPay\OkPayClient;
-use App\Services\OkPay\OkPaySettings;
+use App\Services\Payments\PaymentSettings;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\ServiceProvider;
 
@@ -15,8 +16,9 @@ class AppServiceProvider extends ServiceProvider
     public function register(): void
     {
         // Scoped: saved settings are read once per request (or queued job).
-        $this->app->scoped(OkPaySettings::class);
+        $this->app->scoped(PaymentSettings::class);
         $this->app->bind(OkPayClient::class, fn () => OkPayClient::fromConfig());
+        $this->app->bind(HaoxPayClient::class, fn () => HaoxPayClient::fromSettings());
     }
 
     /**

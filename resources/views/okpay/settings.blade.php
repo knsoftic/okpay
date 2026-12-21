@@ -5,53 +5,65 @@
 @section('content')
     <header>
         <h1>Settings</h1>
+        <form class="balance" method="get">
+            <label for="gateway-pick" class="muted" style="margin: 0">Gateway</label>
+            <select id="gateway-pick" name="gateway" onchange="this.form.submit()" style="width:auto">
+                @foreach ($gatewayLabels as $name => $gatewayLabel)
+                    <option value="{{ $name }}" @selected($name === $gateway)>{{ $gatewayLabel }}</option>
+                @endforeach
+            </select>
+            <noscript><button class="btn-sm">Open</button></noscript>
+        </form>
     </header>
 
     <div class="grid">
         <div class="card">
-            <h2>OKPAY credentials</h2>
-            <p class="muted">From your OKPAY merchant account. They are saved encrypted in the database.</p>
-            <form method="post" action="{{ route('okpay.web.settings.update') }}">
+            <h2>{{ $label }} credentials</h2>
+            <p class="muted">From your {{ $label }} merchant account. They are saved encrypted in the database.</p>
+            @if ($text['note'])
+                <p class="hint">{{ $text['note'] }}</p>
+            @endif
+            <form method="post" action="{{ route('okpay.web.settings.update', $gateway) }}">
                 @csrf
                 @method('PUT')
                 <div class="field">
-                    <label for="base_url">Gateway URL</label>
+                    <label for="base_url">{{ $text['base_url'] }}</label>
                     <input id="base_url" name="base_url" type="url" placeholder="https://…" required
                            value="{{ old('base_url', $values['base_url']) }}">
                     @if ($sources['base_url'] === 'env')
-                        <div class="hint">Now taken from .env. Saving here replaces it.</div>
+                        <div class="hint">Using the .env / default value. Saving here replaces it.</div>
                     @endif
                 </div>
                 <div class="field">
-                    <label for="mch_id">Merchant ID (mchId)</label>
-                    <input id="mch_id" name="mch_id" required autocomplete="off"
-                           value="{{ old('mch_id', $values['mch_id']) }}">
-                    @if ($sources['mch_id'] === 'env')
-                        <div class="hint">Now taken from .env. Saving here replaces it.</div>
+                    <label for="merchant_id">{{ $text['merchant_id'] }}</label>
+                    <input id="merchant_id" name="merchant_id" required autocomplete="off"
+                           value="{{ old('merchant_id', $values['merchant_id']) }}">
+                    @if ($sources['merchant_id'] === 'env')
+                        <div class="hint">Using the .env value. Saving here replaces it.</div>
                     @endif
                 </div>
                 <div class="field">
                     <label for="secret_key">Secret key</label>
                     <input id="secret_key" name="secret_key" type="password" autocomplete="new-password"
                            @if (! $secretHint) required @endif
-                           placeholder="{{ $secretHint ? "Saved ({$secretHint}). Leave empty to keep it." : 'Your OKPAY secret key' }}">
+                           placeholder="{{ $secretHint ? "Saved ({$secretHint}). Leave empty to keep it." : "Your {$label} secret key" }}">
                     @if ($sources['secret_key'] === 'env')
-                        <div class="hint">Now taken from .env. Typing a key here replaces it.</div>
+                        <div class="hint">Using the .env value. Typing a key here replaces it.</div>
                     @endif
                 </div>
                 <div class="field">
                     <label for="return_url">Return URL (optional)</label>
                     <input id="return_url" name="return_url" type="url" placeholder="https://your-site.com/payment-done"
                            value="{{ old('return_url', $values['return_url']) }}">
-                    <div class="hint">Where the customer goes after paying a deposit.</div>
+                    <div class="hint">{{ $text['return_hint'] }}</div>
                 </div>
-                <button class="full" type="submit">Save settings</button>
+                <button class="full" type="submit">Save {{ $label }} settings</button>
             </form>
         </div>
 
         <div class="card">
-            <h2>Give these to OKPAY</h2>
-            <p class="muted">OKPAY sends each payment's result to these addresses.</p>
+            <h2>Give these to {{ $label }}</h2>
+            <p class="muted">{{ $label }} sends each payment's result to these addresses.</p>
             @foreach ($callbacks as $name => $url)
                 <div class="field">
                     <label for="cb-{{ $loop->index }}">{{ $name }} callback URL</label>
@@ -63,7 +75,7 @@
             @endforeach
             @if ($serverIp)
                 <div class="field">
-                    <label for="server-ip">Server IP (for OKPAY's IP whitelist)</label>
+                    <label for="server-ip">Server IP (for {{ $label }}'s IP whitelist)</label>
                     <div class="copy-row">
                         <input id="server-ip" value="{{ $serverIp }}" readonly>
                         <button type="button" class="btn-sm btn-ghost" data-copy="server-ip">Copy</button>

@@ -1,20 +1,34 @@
 <?php
 
-namespace App\Services\OkPay;
+namespace App\Services\Payments;
 
 use App\Models\Setting;
 use Illuminate\Contracts\Encryption\DecryptException;
 use Illuminate\Database\QueryException;
 
 /**
- * OKPAY settings: a value saved in the admin panel (settings table) wins,
- * otherwise the value from config/okpay.php (.env) is used. So the panel can
- * change credentials without editing .env or clearing the config cache.
+ * Settings edited in the admin panel (OKPAY and HaoxPay credentials, the API
+ * token). A value saved in the panel (settings table) wins; otherwise the
+ * value from config (.env) is used. So credentials can change without
+ * editing .env or clearing the config cache.
  */
-class OkPaySettings
+class PaymentSettings
 {
-    /** Settings the admin panel may change. */
-    public const KEYS = ['base_url', 'mch_id', 'secret_key', 'return_url', 'api_token'];
+    /** Setting key => config path used as the fallback. */
+    public const KEYS = [
+        // OKPAY (keys kept short: they were the first ones)
+        'base_url' => 'okpay.base_url',
+        'mch_id' => 'okpay.mch_id',
+        'secret_key' => 'okpay.secret_key',
+        'return_url' => 'okpay.return_url',
+        // HaoxPay
+        'haoxpay_base_url' => 'haoxpay.base_url',
+        'haoxpay_merchant_id' => 'haoxpay.merchant_id',
+        'haoxpay_secret_key' => 'haoxpay.secret_key',
+        'haoxpay_return_url' => 'haoxpay.return_url',
+        // This app's own API
+        'api_token' => 'okpay.api_token',
+    ];
 
     /** @var array<string, string>|null saved values, loaded once per request */
     private ?array $saved = null;
@@ -24,20 +38,20 @@ class OkPaySettings
         $value = $this->saved()[$key] ?? null;
 
         if ($value === null || $value === '') {
-            $value = config("okpay.{$key}");
+            $value = config($this->configPath($key));
         }
 
         return $value === null || $value === '' ? null : (string) $value;
     }
 
-    /** "panel" when the value comes from the admin panel, "env" when from .env, null when unset. */
+    /** "panel" when the value comes from the admin panel, "env" when from .env / config, null when unset. */
     public function source(string $key): ?string
     {
         if (($this->saved()[$key] ?? '') !== '') {
             return 'panel';
         }
 
-        return filled(config("okpay.{$key}")) ? 'env' : null;
+        return filled(config($this->configPath($key))) ? 'env' : null;
     }
 
     /** @param  array<string, string|null>  $values */
@@ -46,14 +60,17 @@ class OkPaySettings
         $this->saved();
 
         foreach ($values as $key => $value) {
-            if (! in_array($key, self::KEYS, true)) {
-                throw new \InvalidArgumentException("Unknown OKPAY setting: {$key}");
-            }
+            $this->configPath($key);
 
             $value = $value === null ? '' : trim((string) $value);
             Setting::updateOrCreate(['key' => $key], ['value' => $value]);
             $this->saved[$key] = $value;
         }
+    }
+
+    private function configPath(string $key): string
+    {
+        return self::KEYS[$key] ?? throw new \InvalidArgumentException("Unknown setting: {$key}");
     }
 
     private function saved(): array
@@ -65,7 +82,7 @@ class OkPaySettings
         $this->saved = [];
 
         try {
-            foreach (Setting::whereIn('key', self::KEYS)->get() as $row) {
+            foreach (Setting::whereIn('key', array_keys(self::KEYS))->get() as $row) {
                 try {
                     $this->saved[$row->key] = (string) $row->value;
                 } catch (DecryptException) {

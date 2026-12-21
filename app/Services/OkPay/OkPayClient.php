@@ -2,6 +2,7 @@
 
 namespace App\Services\OkPay;
 
+use App\Services\Payments\PaymentSettings;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
@@ -23,7 +24,7 @@ class OkPayClient
     /** Build the client from the admin panel's settings, falling back to .env. */
     public static function fromConfig(): self
     {
-        $settings = app(OkPaySettings::class);
+        $settings = app(PaymentSettings::class);
 
         return new self(
             $settings->get('base_url'),

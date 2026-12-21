@@ -2,6 +2,8 @@
 
 namespace App\Services\OkPay;
 
+use App\Services\Payments\PaymentGateway;
+use App\Services\Payments\PaymentSettings;
 use App\Events\OkPayOrderStatusChanged;
 use App\Models\OkpayOrder;
 use Closure;
@@ -14,7 +16,7 @@ use Illuminate\Support\Str;
  * Order-level OKPAY logic: creates payin/payout orders, saves them in
  * okpay_orders, and applies callbacks and status queries to them.
  */
-class OkPayService
+class OkPayService implements PaymentGateway
 {
     /**
      * Codes OKPAY documents as definite errors. Any other code (or no answer)
@@ -32,16 +34,67 @@ class OkPayService
         return $this->client;
     }
 
+    public function name(): string
+    {
+        return 'okpay';
+    }
+
+    public function label(): string
+    {
+        return 'OKPAY';
+    }
+
+    public function channels(): array
+    {
+        return config('okpay.channels');
+    }
+
+    public function moneyRules(string $type, ?string $currency): array
+    {
+        // OKPAY: payin amounts have no decimals; payouts up to 2.
+        return $type === OkpayOrder::TYPE_PAYIN ? ['integer', 'min:1'] : ['numeric', 'min:1', 'decimal:0,2'];
+    }
+
+    public function ensureConfigured(): void
+    {
+        $this->client->ensureConfigured();
+    }
+
+    public function balance(string $currency): string
+    {
+        $response = $this->client->balance($currency);
+
+        if ((string) $response['code'] !== '0') {
+            throw new OkPayException('OKPAY balance query failed: '.($response['msg'] ?? 'code '.$response['code']));
+        }
+
+        $row = collect($response['data']['Balance'] ?? [])->firstWhere('code', $currency);
+
+        return (string) ($row['balance'] ?? '0');
+    }
+
+    public function submitUtr(OkpayOrder $order, string $utr): array
+    {
+        $response = $this->client->utrRepair($order->out_trade_no, $utr);
+
+        return ['ok' => (string) $response['code'] === '0', 'message' => (string) ($response['msg'] ?? '')];
+    }
+
+    public function accepted(OkpayOrder $order): bool
+    {
+        return $order->api_code === 0;
+    }
+
     /** Create a PayIn (deposit). On success the order has a pay_url to send the user to. */
     public function createPayin(array $input, ?int $userId = null): OkpayOrder
     {
         $params = [
             'currency' => $input['currency'],
-            'out_trade_no' => $this->newOutTradeNo(),
+            'out_trade_no' => OkpayOrder::newOrderNumber(),
             'pay_type' => $input['pay_type'],
             'money' => (string) (int) $input['money'],
             'notify_url' => config('okpay.payin_notify_url') ?: route('okpay.callback.payin'),
-            'returnUrl' => ($input['returnUrl'] ?? null) ?: app(OkPaySettings::class)->get('return_url'),
+            'returnUrl' => ($input['returnUrl'] ?? null) ?: app(PaymentSettings::class)->get('return_url'),
         ] + Arr::only($input, ['attach', 'phone', 'reserve1', 'reserve2', 'reserve3', 'realname', 'email']);
 
         return $this->submit(OkpayOrder::TYPE_PAYIN, $params, $userId, fn (array $p) => $this->client->collect($p));
@@ -52,7 +105,7 @@ class OkPayService
     {
         $params = [
             'currency' => $input['currency'],
-            'out_trade_no' => $this->newOutTradeNo(),
+            'out_trade_no' => OkpayOrder::newOrderNumber(),
             'pay_type' => $input['pay_type'],
             'money' => $this->formatMoney($input['money']),
             'notify_url' => config('okpay.payout_notify_url') ?: route('okpay.callback.payout'),
@@ -82,7 +135,8 @@ class OkPayService
         $outTradeNo = trim((string) ($params['out_trade_no'] ?? ''));
 
         $applied = DB::transaction(function () use ($type, $params, $outTradeNo) {
-            $order = OkpayOrder::where('type', $type)
+            $order = OkpayOrder::where('gateway', $this->name())
+                ->where('type', $type)
                 ->where('out_trade_no', $outTradeNo)
                 ->lockForUpdate()
                 ->first();
@@ -147,6 +201,7 @@ class OkPayService
 
         $order = OkpayOrder::create([
             'user_id' => $userId,
+            'gateway' => $this->name(),
             'type' => $type,
             'out_trade_no' => $params['out_trade_no'],
             'currency' => $params['currency'],
@@ -239,15 +294,6 @@ class OkPayService
         if ($changed) {
             OkPayOrderStatusChanged::dispatch($order, $previous);
         }
-    }
-
-    private function newOutTradeNo(): string
-    {
-        do {
-            $number = now()->format('YmdHis').str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
-        } while (OkpayOrder::where('out_trade_no', $number)->exists());
-
-        return $number;
     }
 
     private function formatMoney(mixed $money): string

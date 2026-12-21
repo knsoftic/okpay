@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\HaoxPay\CallbackController as HaoxPayCallbackController;
 use App\Http\Controllers\OkPay\CallbackController;
 use App\Http\Controllers\OkPay\OrderController;
 use App\Http\Middleware\VerifyOkPayApiToken;
@@ -11,7 +12,8 @@ Route::prefix('okpay')->name('okpay.')->group(function () {
     Route::post('callback/payin', [CallbackController::class, 'payin'])->name('callback.payin');
     Route::post('callback/payout', [CallbackController::class, 'payout'])->name('callback.payout');
 
-    // Our own endpoints. Send "Authorization: Bearer <OKPAY_API_TOKEN>".
+    // Our own endpoints, for every gateway (send "gateway": okpay or haoxpay).
+    // Send "Authorization: Bearer <API token from Settings>".
     Route::middleware(VerifyOkPayApiToken::class)->group(function () {
         Route::post('payin', [OrderController::class, 'payin'])->name('payin');
         Route::post('payout', [OrderController::class, 'payout'])->name('payout');
@@ -20,4 +22,10 @@ Route::prefix('okpay')->name('okpay.')->group(function () {
         Route::get('banks', [OrderController::class, 'banks'])->name('banks');
         Route::post('utr-repair', [OrderController::class, 'utrRepair'])->name('utr-repair');
     });
+});
+
+Route::prefix('haoxpay')->name('haoxpay.')->group(function () {
+    // Called by HaoxPay (notifyUrl). Checked by HaoxPay's signature, not by token.
+    Route::post('callback/payin', [HaoxPayCallbackController::class, 'payin'])->name('callback.payin');
+    Route::post('callback/payout', [HaoxPayCallbackController::class, 'payout'])->name('callback.payout');
 });

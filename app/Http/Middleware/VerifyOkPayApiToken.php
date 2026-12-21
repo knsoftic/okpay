@@ -2,7 +2,7 @@
 
 namespace App\Http\Middleware;
 
-use App\Services\OkPay\OkPaySettings;
+use App\Services\Payments\PaymentSettings;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -12,7 +12,7 @@ class VerifyOkPayApiToken
 {
     public function handle(Request $request, Closure $next): Response
     {
-        $expected = (string) app(OkPaySettings::class)->get('api_token');
+        $expected = (string) app(PaymentSettings::class)->get('api_token');
 
         if ($expected === '') {
             return response()->json(['ok' => false, 'message' => 'The API token is not set (admin panel Settings).'], 503);

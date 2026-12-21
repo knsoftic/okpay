@@ -2,8 +2,8 @@
 
 namespace App\Services\OkPay;
 
-use RuntimeException;
+use App\Services\Payments\PaymentException;
 
-class OkPayException extends RuntimeException
+class OkPayException extends PaymentException
 {
 }

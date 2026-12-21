@@ -122,7 +122,7 @@ class OkPayTest extends TestCase
 
         $this->actingAs(User::factory()->create())->get('/okpay')
             ->assertOk()
-            ->assertSee('OKPAY dashboard')
+            ->assertSee('Payments dashboard')
             ->assertSee('12,345.50')
             ->assertSee($order->out_trade_no);
     }

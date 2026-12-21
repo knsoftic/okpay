@@ -12,7 +12,6 @@ class PayinRequest extends OkPayOrderRequest
     protected function fieldRules(): array
     {
         return [
-            'money' => ['required', 'integer', 'min:1'], // OKPAY: payin amount has no decimals
             'returnUrl' => ['nullable', 'url', 'max:500'],
             'phone' => ['nullable', 'string', 'max:32'],
             'reserve1' => ['nullable', 'string', 'max:100'],

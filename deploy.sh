@@ -140,13 +140,16 @@ One-time settings in aaPanel > Website > $(basename "$APP_DIR") > Conf:
 Cron (aaPanel > Cron > Shell Script, every 1 minute), settles orders without a callback:
   cd $APP_DIR && $PHP artisan schedule:run >> /dev/null 2>&1
 
+Server IP for the gateways' whitelists: $(curl -fsS -m 10 https://api.ipify.org 2>/dev/null || echo "(check aaPanel home page)")
 Tell OKPAY:
-  Server IP for their whitelist: $(curl -fsS -m 10 https://api.ipify.org 2>/dev/null || echo "(check aaPanel home page)")
   PayIn callback:  $(get_env APP_URL)/api/okpay/callback/payin
   PayOut callback: $(get_env APP_URL)/api/okpay/callback/payout
+Tell HaoxPay:
+  PayIn callback:  $(get_env APP_URL)/api/haoxpay/callback/payin
+  PayOut callback: $(get_env APP_URL)/api/haoxpay/callback/payout
 
 Admin panel: $(get_env APP_URL)/login
-  Add the OKPAY gateway URL, merchant ID and secret key in Settings.
+  Settings > pick OKPAY or HaoxPay in the dropdown and add its URL, merchant ID and secret key.
   The API token for your system (Authorization: Bearer <token>) is shown there too.
 EOF
 

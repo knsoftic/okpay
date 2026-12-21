@@ -12,7 +12,6 @@ class PayoutRequest extends OkPayOrderRequest
     protected function fieldRules(): array
     {
         return [
-            'money' => ['required', 'numeric', 'min:1', 'decimal:0,2'],
             'account' => ['nullable', 'string', 'max:64'],
             'userName' => ['nullable', 'string', 'max:100'],
             'bankCode' => ['nullable', 'string', 'max:32'],

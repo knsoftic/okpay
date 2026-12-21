@@ -5,7 +5,7 @@ namespace Tests\Feature;
 use App\Models\Setting;
 use App\Models\User;
 use App\Services\OkPay\OkPayClient;
-use App\Services\OkPay\OkPaySettings;
+use App\Services\Payments\PaymentSettings;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Artisan;
@@ -35,7 +35,7 @@ class AdminPanelTest extends TestCase
         $this->get('/')->assertRedirect('/okpay');
         $this->get('/okpay')->assertRedirect(route('login'));
         $this->get('/okpay/settings')->assertRedirect(route('login'));
-        $this->put('/okpay/settings', ['mch_id' => '1'])->assertRedirect(route('login'));
+        $this->put('/okpay/settings/okpay', ['merchant_id' => '1'])->assertRedirect(route('login'));
         $this->get('/login')->assertOk()->assertSee('No PIN yet');
     }
 
@@ -141,15 +141,15 @@ class AdminPanelTest extends TestCase
 
         $this->actingAs($admin)->get('/okpay/settings')
             ->assertOk()
-            ->assertSee('Now taken from .env')
+            ->assertSee('Using the .env value')
             ->assertSee('/api/okpay/callback/payin');
 
-        $this->actingAs($admin)->put('/okpay/settings', [
+        $this->actingAs($admin)->put('/okpay/settings/okpay', [
             'base_url' => 'https://panel.okpay.test/',
-            'mch_id' => '2000',
+            'merchant_id' => '2000',
             'secret_key' => 'panel-secret',
             'return_url' => '',
-        ])->assertRedirect(route('okpay.web.settings'))->assertSessionHasNoErrors();
+        ])->assertRedirect(route('okpay.web.settings', ['gateway' => 'okpay']))->assertSessionHasNoErrors();
 
         $raw = DB::table('settings')->where('key', 'secret_key')->value('value');
         $this->assertNotSame('panel-secret', $raw);
@@ -157,7 +157,7 @@ class AdminPanelTest extends TestCase
 
         // A fresh request reads the saved values, not .env.
         $this->app->forgetScopedInstances();
-        $settings = app(OkPaySettings::class);
+        $settings = app(PaymentSettings::class);
         $this->assertSame('https://panel.okpay.test', $settings->get('base_url'));
         $this->assertSame('2000', $settings->get('mch_id'));
         $this->assertSame('panel', $settings->source('secret_key'));
@@ -168,12 +168,12 @@ class AdminPanelTest extends TestCase
             && $request->data()['mchId'] === '2000');
 
         // Leaving the secret empty keeps the saved one.
-        $this->actingAs($admin)->put('/okpay/settings', [
-            'base_url' => 'https://panel.okpay.test', 'mch_id' => '2001', 'secret_key' => '',
+        $this->actingAs($admin)->put('/okpay/settings/okpay', [
+            'base_url' => 'https://panel.okpay.test', 'merchant_id' => '2001', 'secret_key' => '',
         ])->assertSessionHasNoErrors();
         $this->app->forgetScopedInstances();
-        $this->assertSame('panel-secret', app(OkPaySettings::class)->get('secret_key'));
-        $this->assertSame('2001', app(OkPaySettings::class)->get('mch_id'));
+        $this->assertSame('panel-secret', app(PaymentSettings::class)->get('secret_key'));
+        $this->assertSame('2001', app(PaymentSettings::class)->get('mch_id'));
     }
 
     public function test_api_token_can_be_replaced_from_the_panel(): void
@@ -186,7 +186,7 @@ class AdminPanelTest extends TestCase
         $this->actingAs($admin)->post('/okpay/settings/api-token', ['confirm' => '1'])->assertSessionHasNoErrors();
 
         $this->app->forgetScopedInstances();
-        $token = app(OkPaySettings::class)->get('api_token');
+        $token = app(PaymentSettings::class)->get('api_token');
         $this->assertNotSame('env-token', $token);
         $this->assertSame(48, strlen($token));
 

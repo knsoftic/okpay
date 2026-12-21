@@ -3,7 +3,7 @@
 namespace App\Http\Controllers\OkPay;
 
 use App\Http\Controllers\Controller;
-use App\Services\OkPay\OkPaySettings;
+use App\Services\Payments\PaymentSettings;
 use App\Services\OkPay\OkPaySigner;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -31,11 +31,11 @@ class MockGatewayController extends Controller
     {
         parse_str($request->getContent(), $params);
 
-        if (! OkPaySigner::verify($params, (string) app(OkPaySettings::class)->get('secret_key'))) {
+        if (! OkPaySigner::verify($params, (string) app(PaymentSettings::class)->get('secret_key'))) {
             return $this->reply(5, 'sign error');
         }
 
-        if (($params['mchId'] ?? null) !== (string) app(OkPaySettings::class)->get('mch_id')) {
+        if (($params['mchId'] ?? null) !== (string) app(PaymentSettings::class)->get('mch_id')) {
             return $this->reply(2, 'mchId error');
         }
 
@@ -160,7 +160,7 @@ class MockGatewayController extends Controller
             'real_money' => $amounts['real_money'],
             'status' => $order['status'],
         ];
-        $callback['sign'] = OkPaySigner::sign($callback, (string) app(OkPaySettings::class)->get('secret_key'));
+        $callback['sign'] = OkPaySigner::sign($callback, (string) app(PaymentSettings::class)->get('secret_key'));
 
         try {
             $response = Http::asForm()->timeout(15)->post($order['notify_url'], $callback);

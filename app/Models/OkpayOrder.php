@@ -16,7 +16,7 @@ class OkpayOrder extends Model
     public const STATUS_FAILED = 'failed';
 
     protected $fillable = [
-        'user_id', 'type', 'out_trade_no', 'transaction_id', 'currency', 'pay_type',
+        'user_id', 'gateway', 'type', 'out_trade_no', 'transaction_id', 'currency', 'pay_type',
         'money', 'pay_money', 'real_money', 'ratio', 'single_ratio', 'status',
         'account', 'user_name', 'pay_url', 'attach', 'api_code', 'api_msg',
         'request_payload', 'response_payload', 'callback_payload',
@@ -42,7 +42,19 @@ class OkpayOrder extends Model
         ];
     }
 
-    /** Map OKPAY's order status (0 pending, 1 success, 2 failed) to ours. */
+    protected $attributes = ['gateway' => 'okpay'];
+
+    /** A new unique order number (out_trade_no / referenceId): YmdHis + 6 random digits. */
+    public static function newOrderNumber(): string
+    {
+        do {
+            $number = now()->format('YmdHis').str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+        } while (self::where('out_trade_no', $number)->exists());
+
+        return $number;
+    }
+
+    /** Map a gateway's order status (0 pending, 1 success, 2 failed; OKPAY and HaoxPay agree) to ours. */
     public static function statusFromRemote(mixed $status): ?string
     {
         return match (trim((string) $status)) {
