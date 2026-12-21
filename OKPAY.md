@@ -16,6 +16,25 @@ Laravel 12 + MySQL (`okpay` database). Based on the OKPAY Postman docs.
 4. Run the scheduler so stuck orders get settled: `php artisan schedule:work`
    (or a cron / Task Scheduler entry running `php artisan schedule:run` every minute).
 
+## Deploy on the server (aaPanel, pay.hiringpost.site)
+
+1. aaPanel > App Store: PHP 8.2+ installed, with the `fileinfo` extension. In PHP > Setting >
+   Disabled functions, remove `proc_open` and `putenv` (Composer needs them). Git must be installed.
+2. aaPanel > Databases > Add database. Note its name, user and password.
+3. aaPanel > Terminal:
+   ```
+   cd /www/wwwroot/pay.hiringpost.site
+   curl -fsSL https://raw.githubusercontent.com/knsoftic/okpay/main/deploy.sh | bash
+   ```
+   The first run creates `.env` (production, new APP_KEY and OKPAY_API_TOKEN) and stops to ask
+   for the database. Put the DB name/user/password, and OKPAY's values, in `.env`
+   (aaPanel > Files), then run the same command again.
+4. aaPanel > Website > pay.hiringpost.site > Conf: Running directory `/public`, URL rewrite `laravel5`.
+5. aaPanel > Cron: the `schedule:run` line the script prints, every minute.
+6. Give OKPAY the server IP and callback URLs the script prints.
+
+To update after new code is pushed to GitHub, run the same command again.
+
 ## Test dashboard and mock gateway (local only)
 
 Open http://localhost/okpay/public/okpay to create deposits/payouts, see orders and the balance.
