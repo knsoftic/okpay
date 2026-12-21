@@ -8,13 +8,14 @@ use App\Http\Requests\OkPay\PayoutRequest;
 use App\Models\OkpayOrder;
 use App\Services\OkPay\OkPayException;
 use App\Services\OkPay\OkPayService;
+use App\Services\OkPay\OkPaySettings;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
 
 /**
- * Simple test dashboard for the OKPAY integration. It has no login, so its
- * routes exist only when APP_ENV is local (see routes/web.php).
+ * Admin dashboard for the OKPAY integration: balance, latest orders, and
+ * forms to create a deposit or payout. Behind the admin login (routes/web.php).
  */
 class DashboardController extends Controller
 {
@@ -46,7 +47,7 @@ class DashboardController extends Controller
             'currency' => $currency,
             'balance' => $balance,
             'balanceError' => $balanceError,
-            'mock' => str_contains((string) config('okpay.base_url'), '/okpay-mock'),
+            'mock' => str_contains((string) app(OkPaySettings::class)->get('base_url'), '/okpay-mock'),
         ]);
     }
 

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Events\OkPayOrderStatusChanged;
 use App\Models\OkpayOrder;
+use App\Models\User;
 use App\Services\OkPay\OkPaySigner;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
@@ -119,7 +120,7 @@ class OkPayTest extends TestCase
         ])]);
         $order = $this->makeOrder(OkpayOrder::TYPE_PAYIN);
 
-        $this->get('/okpay')
+        $this->actingAs(User::factory()->create())->get('/okpay')
             ->assertOk()
             ->assertSee('OKPAY dashboard')
             ->assertSee('12,345.50')
@@ -134,7 +135,7 @@ class OkPayTest extends TestCase
         $this->withToken(self::TOKEN)
             ->postJson('/api/okpay/payin', ['currency' => 'PKR', 'pay_type' => 'EASYPAISA', 'money' => 100])
             ->assertServiceUnavailable()
-            ->assertJsonPath('message', 'OKPAY is not configured: set OKPAY_SECRET_KEY in .env');
+            ->assertJsonPath('message', "OKPAY is not configured: add the Secret key in the admin panel's Settings");
 
         $this->assertDatabaseCount('okpay_orders', 0);
         Http::assertNothingSent();

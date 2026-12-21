@@ -4,16 +4,16 @@ Laravel 12 + MySQL (`okpay` database). Based on the OKPAY Postman docs.
 
 ## Setup
 
-1. Fill these in `.env` (from OKPAY):
-   ```
-   OKPAY_BASE_URL=https://your-okpay-host
-   OKPAY_MCH_ID=1000
-   OKPAY_SECRET_KEY=your-private-key
-   ```
-2. OKPAY must reach the callback URLs from the internet. Either set `APP_URL` to a public URL
+1. Create the admin login: `php artisan okpay:admin-link` prints a one-time link (valid 60 minutes).
+   Open it and choose your email and password. Run it again any time to reset a password.
+   Then log in at `/login`.
+2. In the admin panel > **Settings**, add OKPAY's gateway URL, merchant ID (mchId) and secret key.
+   They are saved encrypted in the `settings` table and win over the `OKPAY_*` values in `.env`
+   (`.env` still works as a fallback). The API token for your system is shown there too.
+3. OKPAY must reach the callback URLs from the internet. Either set `APP_URL` to a public URL
    (live server, or a tunnel such as ngrok), or set `OKPAY_PAYIN_NOTIFY_URL` / `OKPAY_PAYOUT_NOTIFY_URL`.
-3. Give OKPAY your server's IP for their whitelist (error code 16 = IP error).
-4. Run the scheduler so stuck orders get settled: `php artisan schedule:work`
+4. Give OKPAY your server's IP for their whitelist (error code 16 = IP error).
+5. Run the scheduler so stuck orders get settled: `php artisan schedule:work`
    (or a cron / Task Scheduler entry running `php artisan schedule:run` every minute).
 
 ## Deploy on the server (aaPanel, pay.hiringpost.site)
@@ -27,29 +27,32 @@ Laravel 12 + MySQL (`okpay` database). Based on the OKPAY Postman docs.
    curl -fsSL https://raw.githubusercontent.com/knsoftic/okpay/main/deploy.sh | bash
    ```
    The first run creates `.env` (production, new APP_KEY and OKPAY_API_TOKEN) and stops to ask
-   for the database. Put the DB name/user/password, and OKPAY's values, in `.env`
-   (aaPanel > Files), then run the same command again.
+   for the database. Put the DB name/user/password in `.env` (aaPanel > Files), then run the
+   same command again. When no admin exists yet, it ends by printing the admin setup link.
 4. aaPanel > Website > pay.hiringpost.site > Conf: Running directory `/public`, URL rewrite `laravel5`.
 5. aaPanel > Cron: the `schedule:run` line the script prints, every minute.
-6. Give OKPAY the server IP and callback URLs the script prints.
+6. Open the setup link, then add OKPAY's credentials in Settings.
+7. Give OKPAY the server IP and the callback URLs (both shown in Settings).
 
 To update after new code is pushed to GitHub, run the same command again.
 
-## Test dashboard and mock gateway (local only)
+## Admin panel and mock gateway
 
-Open http://localhost/okpay/public/okpay to create deposits/payouts, see orders and the balance.
+`/okpay` (after login): balance, the latest orders, and forms to create a deposit or payout.
+`/okpay/settings`: OKPAY credentials, callback URLs, server IP, and the API token (show, copy, replace).
+Locally: http://localhost/okpay/public/login
 
 Right now `.env` points `OKPAY_BASE_URL` at a **mock gateway** inside this app (`/okpay-mock`), so
 the whole flow works without real credentials: deposit → fake cashier page → signed callback →
 order becomes success. For payouts, the "Mock: paid / Mock: fail" buttons act as OKPAY.
-Put the real OKPAY values in `.env` and the same dashboard talks to real OKPAY.
+Put the real OKPAY values in Settings and the same dashboard talks to real OKPAY.
 
-The dashboard and the mock have no login, so their routes only exist when `APP_ENV` is
-`local` or `testing` (see `routes/web.php`). Never deploy with `APP_ENV=local`.
+The mock has no login, so its routes only exist when `APP_ENV` is `local` or `testing`
+(see `routes/web.php`). Never deploy with `APP_ENV=local`.
 
 ## Endpoints (`/api/okpay/...`)
 
-All except callbacks need `Authorization: Bearer <OKPAY_API_TOKEN>`.
+All except callbacks need `Authorization: Bearer <API token>` (the token shown in Settings).
 
 | Method | Path | What |
 |---|---|---|
@@ -86,6 +89,9 @@ Credit the user's balance there on payin `success` (use `pay_money`), and refund
 - `app/Services/OkPay/OkPaySigner.php`: MD5 signature (sort, skip empty, `&key=`, lowercase)
 - `app/Services/OkPay/OkPayClient.php`: HTTP calls to OKPAY
 - `app/Services/OkPay/OkPayService.php`: orders, callbacks, status queries
+- `app/Services/OkPay/OkPaySettings.php`: settings from the admin panel, falling back to `.env`
+- `app/Http/Controllers/Admin/*`: login and the one-time admin setup link
 - `app/Http/Controllers/OkPay/*`: API + callback controllers, `routes/api.php`
 - `app/Console/Commands/OkPaySync.php`: `php artisan okpay:sync`
-- `tests/Feature/OkPayTest.php`, `tests/Unit/OkPaySignerTest.php`: `php artisan test`
+- `app/Console/Commands/OkPayAdminLink.php`: `php artisan okpay:admin-link`
+- `tests/Feature/*`, `tests/Unit/OkPaySignerTest.php`: `php artisan test`

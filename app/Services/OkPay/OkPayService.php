@@ -41,7 +41,7 @@ class OkPayService
             'pay_type' => $input['pay_type'],
             'money' => (string) (int) $input['money'],
             'notify_url' => config('okpay.payin_notify_url') ?: route('okpay.callback.payin'),
-            'returnUrl' => ($input['returnUrl'] ?? null) ?: config('okpay.return_url'),
+            'returnUrl' => ($input['returnUrl'] ?? null) ?: app(OkPaySettings::class)->get('return_url'),
         ] + Arr::only($input, ['attach', 'phone', 'reserve1', 'reserve2', 'reserve3', 'realname', 'email']);
 
         return $this->submit(OkpayOrder::TYPE_PAYIN, $params, $userId, fn (array $p) => $this->client->collect($p));

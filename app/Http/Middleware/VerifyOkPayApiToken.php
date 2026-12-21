@@ -2,19 +2,20 @@
 
 namespace App\Http\Middleware;
 
+use App\Services\OkPay\OkPaySettings;
 use Closure;
 use Illuminate\Http\Request;
 use Symfony\Component\HttpFoundation\Response;
 
-/** Protects this app's /api/okpay endpoints with OKPAY_API_TOKEN (Bearer token). */
+/** Protects this app's /api/okpay endpoints with the API token (Bearer) from Settings or OKPAY_API_TOKEN. */
 class VerifyOkPayApiToken
 {
     public function handle(Request $request, Closure $next): Response
     {
-        $expected = (string) config('okpay.api_token');
+        $expected = (string) app(OkPaySettings::class)->get('api_token');
 
         if ($expected === '') {
-            return response()->json(['ok' => false, 'message' => 'OKPAY_API_TOKEN is not set.'], 503);
+            return response()->json(['ok' => false, 'message' => 'The API token is not set (admin panel Settings).'], 503);
         }
 
         if (! hash_equals($expected, (string) $request->bearerToken())) {

@@ -115,10 +115,6 @@ if [ -n "$need" ]; then
     exit 2
 fi
 
-for key in OKPAY_BASE_URL OKPAY_MCH_ID OKPAY_SECRET_KEY; do
-    [ -n "$(get_env "$key")" ] || warn "$key is empty in .env: payments won't work until you add OKPAY's values."
-done
-
 # ---------------------------------------------------------------- database and caches
 say "Updating the database"
 "$PHP" artisan migrate --force --no-interaction
@@ -149,5 +145,10 @@ Tell OKPAY:
   PayIn callback:  $(get_env APP_URL)/api/okpay/callback/payin
   PayOut callback: $(get_env APP_URL)/api/okpay/callback/payout
 
-Your API token is OKPAY_API_TOKEN in $APP_DIR/.env (send it as "Authorization: Bearer <token>").
+Admin panel: $(get_env APP_URL)/login
+  Add the OKPAY gateway URL, merchant ID and secret key in Settings.
+  The API token for your system (Authorization: Bearer <token>) is shown there too.
 EOF
+
+# First deploy: print a one-time link to create the admin login.
+"$PHP" artisan okpay:admin-link --if-none --no-interaction

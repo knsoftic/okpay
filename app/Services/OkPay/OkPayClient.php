@@ -20,12 +20,15 @@ class OkPayClient
     ) {
     }
 
+    /** Build the client from the admin panel's settings, falling back to .env. */
     public static function fromConfig(): self
     {
+        $settings = app(OkPaySettings::class);
+
         return new self(
-            config('okpay.base_url'),
-            config('okpay.mch_id'),
-            config('okpay.secret_key'),
+            $settings->get('base_url'),
+            $settings->get('mch_id'),
+            $settings->get('secret_key'),
             (int) config('okpay.timeout', 30),
         );
     }
@@ -135,9 +138,11 @@ class OkPayClient
     /** @throws OkPayException when base URL, mchId or secret key is missing */
     public function ensureConfigured(): void
     {
-        foreach (['baseUrl' => 'OKPAY_BASE_URL', 'mchId' => 'OKPAY_MCH_ID', 'secretKey' => 'OKPAY_SECRET_KEY'] as $prop => $env) {
+        $labels = ['baseUrl' => 'Gateway URL', 'mchId' => 'Merchant ID', 'secretKey' => 'Secret key'];
+
+        foreach ($labels as $prop => $label) {
             if ($this->{$prop} === null || $this->{$prop} === '') {
-                throw new OkPayException("OKPAY is not configured: set {$env} in .env");
+                throw new OkPayException("OKPAY is not configured: add the {$label} in the admin panel's Settings");
             }
         }
     }
