@@ -150,5 +150,5 @@ Admin panel: $(get_env APP_URL)/login
   The API token for your system (Authorization: Bearer <token>) is shown there too.
 EOF
 
-# First deploy: print a one-time link to create the admin login.
+# First deploy: print a one-time link to set the admin PIN.
 "$PHP" artisan okpay:admin-link --if-none --no-interaction

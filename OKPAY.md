@@ -4,8 +4,9 @@ Laravel 12 + MySQL (`okpay` database). Based on the OKPAY Postman docs.
 
 ## Setup
 
-1. Create the admin login: `php artisan okpay:admin-link` prints a one-time link (valid 60 minutes).
-   Open it and choose your email and password. Run it again any time to reset a password.
+1. Set the admin PIN: `php artisan okpay:admin-link` prints a one-time link (valid 60 minutes).
+   Open it and choose a 4-digit PIN. Run it again any time to reset a forgotten PIN.
+   After 5 wrong PINs, login locks for 5 minutes. The PIN can be changed in Settings.
    Then log in at `/login`.
 2. In the admin panel > **Settings**, add OKPAY's gateway URL, merchant ID (mchId) and secret key.
    They are saved encrypted in the `settings` table and win over the `OKPAY_*` values in `.env`
@@ -90,7 +91,7 @@ Credit the user's balance there on payin `success` (use `pay_money`), and refund
 - `app/Services/OkPay/OkPayClient.php`: HTTP calls to OKPAY
 - `app/Services/OkPay/OkPayService.php`: orders, callbacks, status queries
 - `app/Services/OkPay/OkPaySettings.php`: settings from the admin panel, falling back to `.env`
-- `app/Http/Controllers/Admin/*`: login and the one-time admin setup link
+- `app/Http/Controllers/Admin/*`: PIN login (with lockout) and the one-time PIN setup link
 - `app/Http/Controllers/OkPay/*`: API + callback controllers, `routes/api.php`
 - `app/Console/Commands/OkPaySync.php`: `php artisan okpay:sync`
 - `app/Console/Commands/OkPayAdminLink.php`: `php artisan okpay:admin-link`

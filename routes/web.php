@@ -9,14 +9,15 @@ use Illuminate\Support\Facades\Route;
 
 Route::redirect('/', '/okpay');
 
-// Admin login. Admins are created from the one-time link below.
+// Admin login with a 4-digit PIN (locked for a few minutes after 5 wrong PINs).
+// The PIN is set from the one-time link below.
 Route::middleware('guest')->group(function () {
     Route::get('login', [AuthController::class, 'create'])->name('login');
-    Route::post('login', [AuthController::class, 'store'])->middleware('throttle:5,1')->name('login.store');
+    Route::post('login', [AuthController::class, 'store'])->name('login.store');
 });
 Route::post('logout', [AuthController::class, 'destroy'])->middleware('auth')->name('logout');
 
-// One-time link printed by `php artisan okpay:admin-link`: create an admin or reset a password.
+// One-time link printed by `php artisan okpay:admin-link`: set the admin PIN (first time or forgotten).
 Route::middleware('signed:relative')->controller(AdminSetupController::class)->group(function () {
     Route::get('admin/setup', 'create')->name('admin.setup');
     Route::post('admin/setup', 'store')->middleware('throttle:5,1')->name('admin.setup.store');
@@ -35,6 +36,7 @@ Route::middleware('auth')->prefix('okpay')->name('okpay.web.')->group(function (
         Route::get('settings', 'edit')->name('settings');
         Route::put('settings', 'update')->name('settings.update');
         Route::post('settings/api-token', 'regenerateToken')->name('settings.token');
+        Route::put('settings/pin', 'updatePin')->name('settings.pin');
     });
 });
 

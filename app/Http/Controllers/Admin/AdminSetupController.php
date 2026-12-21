@@ -4,17 +4,18 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\User;
+use App\Rules\AdminPin;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
-use Illuminate\Validation\Rules\Password;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\View\View;
 
 /**
- * Creates an admin login, or resets an admin's password, from the signed
+ * Sets the admin PIN (first time, or a forgotten PIN) from the signed
  * one-time link that `php artisan okpay:admin-link` prints. The admin types
- * their own email and password here; nothing is printed in the terminal.
+ * the PIN here; nothing is printed in the terminal.
  */
 class AdminSetupController extends Controller
 {
@@ -25,11 +26,7 @@ class AdminSetupController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
-        $data = $request->validate([
-            'name' => ['required', 'string', 'max:100'],
-            'email' => ['required', 'email', 'max:255'],
-            'password' => ['required', 'confirmed', Password::min(10)],
-        ]);
+        $data = $request->validate(['pin' => ['required', 'confirmed', new AdminPin]]);
 
         // The link works once: keep its signature as "used" until it expires.
         $ttl = max(60, (int) $request->query('expires') - time() + 60);
@@ -37,16 +34,18 @@ class AdminSetupController extends Controller
             abort(403, 'This setup link was already used. Run "php artisan okpay:admin-link" for a new one.');
         }
 
-        $user = User::updateOrCreate(
-            ['email' => strtolower($data['email'])],
-            ['name' => $data['name'], 'password' => $data['password']],
-        );
+        // The panel has one admin: the first user. The PIN is stored hashed as its password.
+        $admin = User::query()->orderBy('id')->first()
+            ?? new User(['name' => 'Admin', 'email' => 'admin@okpay.local']);
+        $admin->password = $data['pin'];
+        $admin->save();
 
-        Auth::login($user);
+        RateLimiter::clear(AuthController::LIMITER_KEY);
+        Auth::login($admin);
         $request->session()->regenerate();
 
         return redirect()->route('okpay.web.settings')
-            ->with('success', 'Admin login saved. Now add your OKPAY credentials below.');
+            ->with('success', 'Admin PIN saved. Now add your OKPAY credentials below.');
     }
 
     private function usedKey(Request $request): string

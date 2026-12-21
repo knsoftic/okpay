@@ -36,45 +36,90 @@ class AdminPanelTest extends TestCase
         $this->get('/okpay')->assertRedirect(route('login'));
         $this->get('/okpay/settings')->assertRedirect(route('login'));
         $this->put('/okpay/settings', ['mch_id' => '1'])->assertRedirect(route('login'));
-        $this->get('/login')->assertOk()->assertSee('No admin yet');
+        $this->get('/login')->assertOk()->assertSee('No PIN yet');
     }
 
-    public function test_admin_can_log_in_and_out(): void
+    public function test_admin_logs_in_with_the_pin(): void
     {
-        $user = User::factory()->create(['email' => 'admin@example.com', 'password' => 'correct-horse-1']);
+        $admin = User::factory()->create(['password' => '4826']);
 
-        $this->post('/login', ['email' => 'admin@example.com', 'password' => 'wrong'])->assertSessionHasErrors('email');
+        $this->post('/login', ['pin' => '1111'])->assertSessionHasErrors(['pin' => 'Wrong PIN.']);
+        $this->post('/login', ['pin' => 'abcd'])->assertSessionHasErrors('pin');
         $this->assertGuest();
 
-        $this->post('/login', ['email' => 'admin@example.com', 'password' => 'correct-horse-1'])
-            ->assertRedirect(route('okpay.web.index'));
-        $this->assertAuthenticatedAs($user);
+        $this->post('/login', ['pin' => '4826'])->assertRedirect(route('okpay.web.index'));
+        $this->assertAuthenticatedAs($admin);
 
         $this->post('/logout')->assertRedirect(route('login'));
         $this->assertGuest();
     }
 
-    public function test_setup_link_creates_an_admin_and_works_once(): void
+    public function test_login_locks_for_five_minutes_after_five_wrong_pins(): void
+    {
+        User::factory()->create(['password' => '4826']);
+
+        foreach (['1000', '1001', '1002', '1003', '1004'] as $wrong) {
+            $this->post('/login', ['pin' => $wrong])->assertSessionHasErrors(['pin' => 'Wrong PIN.']);
+        }
+
+        // Even the right PIN is refused while locked.
+        $this->post('/login', ['pin' => '4826'])->assertSessionHasErrors('pin');
+        $this->assertStringContainsString('locked', session('errors')->first('pin'));
+        $this->assertGuest();
+
+        $this->travel(5)->minutes();
+        $this->travel(1)->seconds();
+        $this->post('/login', ['pin' => '4826'])->assertRedirect(route('okpay.web.index'));
+        $this->assertAuthenticated();
+    }
+
+    public function test_setup_link_sets_the_pin_and_works_once(): void
     {
         $link = URL::temporarySignedRoute('admin.setup', now()->addHour(), absolute: false);
-        $form = [
-            'name' => 'Owner', 'email' => 'Owner@Example.com',
-            'password' => 'a-long-password', 'password_confirmation' => 'a-long-password',
-        ];
 
         $this->get('/admin/setup?expires=1&signature=forged')->assertForbidden();
-        $this->get($link)->assertOk()->assertSee('Set your admin login');
+        $this->get($link)->assertOk()->assertSee('Set your admin PIN');
 
-        $this->post($link, $form)->assertRedirect(route('okpay.web.settings'));
-        $user = User::where('email', 'owner@example.com')->firstOrFail();
-        $this->assertAuthenticatedAs($user);
+        $this->post($link, ['pin' => '1234', 'pin_confirmation' => '1234'])->assertSessionHasErrors('pin');
+        $this->post($link, ['pin' => '4826', 'pin_confirmation' => '4827'])->assertSessionHasErrors('pin');
+
+        $this->post($link, ['pin' => '4826', 'pin_confirmation' => '4826'])->assertRedirect(route('okpay.web.settings'));
+        $this->assertAuthenticatedAs(User::firstOrFail());
+        $this->assertSame(1, User::count());
 
         $this->post('/logout');
-        $this->post($link, ['password' => 'another-password', 'password_confirmation' => 'another-password'] + $form)
-            ->assertForbidden();
+        $this->post($link, ['pin' => '5937', 'pin_confirmation' => '5937'])->assertForbidden();
         $this->get($link)->assertOk()->assertSee('already used');
-        $this->post('/login', ['email' => 'owner@example.com', 'password' => 'a-long-password'])
-            ->assertRedirect(route('okpay.web.index'));
+        $this->post('/login', ['pin' => '4826'])->assertRedirect(route('okpay.web.index'));
+    }
+
+    public function test_a_new_setup_link_resets_a_forgotten_pin(): void
+    {
+        User::factory()->create(['password' => '4826']);
+        $link = URL::temporarySignedRoute('admin.setup', now()->addHour(), absolute: false);
+
+        $this->post($link, ['pin' => '5937', 'pin_confirmation' => '5937'])->assertRedirect(route('okpay.web.settings'));
+        $this->post('/logout');
+
+        $this->assertSame(1, User::count());
+        $this->post('/login', ['pin' => '4826'])->assertSessionHasErrors('pin');
+        $this->post('/login', ['pin' => '5937'])->assertRedirect(route('okpay.web.index'));
+    }
+
+    public function test_admin_can_change_the_pin_in_settings(): void
+    {
+        $admin = User::factory()->create(['password' => '4826']);
+
+        $this->actingAs($admin)->put('/okpay/settings/pin', [
+            'current_pin' => '0000', 'pin' => '5937', 'pin_confirmation' => '5937',
+        ])->assertSessionHasErrors('current_pin');
+
+        $this->actingAs($admin)->put('/okpay/settings/pin', [
+            'current_pin' => '4826', 'pin' => '5937', 'pin_confirmation' => '5937',
+        ])->assertSessionHasNoErrors()->assertRedirect(route('okpay.web.settings'));
+
+        $this->post('/logout');
+        $this->post('/login', ['pin' => '5937'])->assertRedirect(route('okpay.web.index'));
     }
 
     public function test_admin_link_command_prints_a_working_link(): void
@@ -83,11 +128,11 @@ class AdminPanelTest extends TestCase
         preg_match('#https?://\S+#', Artisan::output(), $match);
         $this->assertNotEmpty($match);
 
-        $this->get($match[0])->assertOk()->assertSee('Set your admin login');
+        $this->get($match[0])->assertOk()->assertSee('Set your admin PIN');
 
         User::factory()->create();
         Artisan::call('okpay:admin-link', ['--if-none' => true]);
-        $this->assertStringContainsString('already exists', Artisan::output());
+        $this->assertStringContainsString('already set', Artisan::output());
     }
 
     public function test_settings_are_saved_encrypted_and_override_env(): void

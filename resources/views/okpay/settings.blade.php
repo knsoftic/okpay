@@ -99,6 +99,25 @@
             <button class="btn-sm" type="submit">{{ $apiToken ? 'Create new token' : 'Create token' }}</button>
         </form>
     </div>
+
+    <div class="card" style="margin-top: 16px">
+        <h2>Admin PIN</h2>
+        <form method="post" action="{{ route('okpay.web.settings.pin') }}">
+            @csrf
+            @method('PUT')
+            <div class="grid" style="margin-bottom: 0; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr))">
+                @foreach (['current_pin' => 'Current PIN', 'pin' => 'New PIN', 'pin_confirmation' => 'New PIN again'] as $name => $label)
+                    <div class="field">
+                        <label for="{{ $name }}">{{ $label }}</label>
+                        <input id="{{ $name }}" name="{{ $name }}" type="password" inputmode="numeric" pattern="\d{4}"
+                               maxlength="4" class="pin" required
+                               autocomplete="{{ $name === 'current_pin' ? 'current-password' : 'new-password' }}">
+                    </div>
+                @endforeach
+            </div>
+            <button class="btn-sm" type="submit">Change PIN</button>
+        </form>
+    </div>
 @endsection
 
 @push('scripts')

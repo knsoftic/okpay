@@ -9,12 +9,9 @@
         <form method="post" action="{{ route('login.store') }}">
             @csrf
             <div class="field">
-                <label for="email">Email</label>
-                <input id="email" name="email" type="email" value="{{ old('email') }}" autocomplete="username" required autofocus>
-            </div>
-            <div class="field">
-                <label for="password">Password</label>
-                <input id="password" name="password" type="password" autocomplete="current-password" required>
+                <label for="pin">PIN</label>
+                <input id="pin" name="pin" type="password" inputmode="numeric" pattern="\d{4}" maxlength="4"
+                       autocomplete="current-password" class="pin" required autofocus>
             </div>
             <div class="field">
                 <label class="check"><input type="checkbox" name="remember" value="1"> Keep me logged in</label>
@@ -23,7 +20,7 @@
         </form>
         @if ($noAdminYet)
             <p class="hint" style="margin: 14px 0 0">
-                No admin yet. On the server, run <code>php artisan okpay:admin-link</code> and open the link it prints.
+                No PIN yet. On the server, run <code>php artisan okpay:admin-link</code> and open the link it prints.
             </p>
         @endif
     </div>

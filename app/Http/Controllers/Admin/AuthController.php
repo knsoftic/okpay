@@ -7,12 +7,26 @@ use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
-/** Admin panel login and logout. Admins are created with `php artisan okpay:admin-link`. */
+/**
+ * Admin panel login with a 4-digit PIN. The PIN is set from the one-time link
+ * that `php artisan okpay:admin-link` prints, and changed in Settings.
+ */
 class AuthController extends Controller
 {
+    /** After this many wrong PINs (from anywhere), login is locked for LOCK_MINUTES. */
+    public const MAX_ATTEMPTS = 5;
+
+    public const LOCK_MINUTES = 5;
+
+    /** One counter for all visitors: a 4-digit PIN can't be guessed by spreading tries over many IPs. */
+    public const LIMITER_KEY = 'admin-pin-login';
+
     public function create(): View
     {
         return view('okpay.login', ['noAdminYet' => ! User::query()->exists()]);
@@ -20,15 +34,24 @@ class AuthController extends Controller
 
     public function store(Request $request): RedirectResponse
     {
-        $credentials = $request->validate([
-            'email' => ['required', 'email'],
-            'password' => ['required', 'string'],
-        ]);
+        $request->validate(['pin' => ['required', 'digits:4']], ['pin.digits' => 'The PIN is 4 digits.']);
 
-        if (! Auth::attempt($credentials, $request->boolean('remember'))) {
-            throw ValidationException::withMessages(['email' => 'This email and password do not match an admin.']);
+        if (RateLimiter::tooManyAttempts(self::LIMITER_KEY, self::MAX_ATTEMPTS)) {
+            $minutes = (int) ceil(RateLimiter::availableIn(self::LIMITER_KEY) / 60);
+            throw ValidationException::withMessages(['pin' => "Too many wrong PINs. Login is locked for {$minutes} more minute(s)."]);
         }
 
+        $admin = User::query()->orderBy('id')->first();
+
+        if (! $admin || ! Hash::check((string) $request->input('pin'), $admin->password)) {
+            RateLimiter::hit(self::LIMITER_KEY, self::LOCK_MINUTES * 60);
+            Log::warning('Wrong admin PIN', ['ip' => $request->ip()]);
+
+            throw ValidationException::withMessages(['pin' => 'Wrong PIN.']);
+        }
+
+        RateLimiter::clear(self::LIMITER_KEY);
+        Auth::login($admin, $request->boolean('remember'));
         $request->session()->regenerate();
 
         return redirect()->intended(route('okpay.web.index'));

@@ -66,6 +66,7 @@
         code { font-family: ui-monospace, Consolas, monospace; background: #f3f4f6; padding: 2px 5px; border-radius: 4px; font-size: 12px; }
         .check { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--text); font-weight: 400; margin: 0; }
         .check input { width: auto; }
+        input.pin { font-size: 22px; letter-spacing: .5em; text-align: center; font-variant-numeric: tabular-nums; }
         p { margin: 0 0 14px; line-height: 1.5; }
         @media (max-width: 640px) { .topbar .wrap { flex-wrap: wrap; } .logout .muted { display: none; } }
     </style>
@@ -81,7 +82,7 @@
             </div>
             <form class="logout" method="post" action="{{ route('logout') }}">
                 @csrf
-                <span class="muted">{{ auth()->user()->email }}</span>
+                <span class="muted">Admin</span>
                 <button class="btn-sm btn-ghost">Log out</button>
             </form>
         </div>

@@ -3,13 +3,14 @@
 namespace App\Http\Controllers\OkPay;
 
 use App\Http\Controllers\Controller;
+use App\Rules\AdminPin;
 use App\Services\OkPay\OkPaySettings;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 
-/** Admin panel page to add the OKPAY credentials and manage this app's API token. */
+/** Admin panel page: OKPAY credentials, this app's API token, and the admin PIN. */
 class SettingsController extends Controller
 {
     public function __construct(private OkPaySettings $settings)
@@ -64,6 +65,20 @@ class SettingsController extends Controller
 
         return redirect()->route('okpay.web.settings')
             ->with('success', 'OKPAY settings saved. The balance on the dashboard shows whether they work.');
+    }
+
+    public function updatePin(Request $request): RedirectResponse
+    {
+        $data = $request->validate([
+            'current_pin' => ['required', 'current_password'],
+            'pin' => ['required', 'confirmed', new AdminPin],
+        ], [
+            'current_pin.current_password' => 'The current PIN is wrong.',
+        ]);
+
+        $request->user()->update(['password' => $data['pin']]);
+
+        return redirect()->route('okpay.web.settings')->with('success', 'Admin PIN changed.');
     }
 
     public function regenerateToken(Request $request): RedirectResponse
