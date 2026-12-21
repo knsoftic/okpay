@@ -1,0 +1,72 @@
+# OKPAY integration
+
+Laravel 12 + MySQL (`okpay` database). Based on the OKPAY Postman docs.
+
+## Setup
+
+1. Fill these in `.env` (from OKPAY):
+   ```
+   OKPAY_BASE_URL=https://your-okpay-host
+   OKPAY_MCH_ID=1000
+   OKPAY_SECRET_KEY=your-private-key
+   ```
+2. OKPAY must reach the callback URLs from the internet. Either set `APP_URL` to a public URL
+   (live server, or a tunnel such as ngrok), or set `OKPAY_PAYIN_NOTIFY_URL` / `OKPAY_PAYOUT_NOTIFY_URL`.
+3. Give OKPAY your server's IP for their whitelist (error code 16 = IP error).
+4. Run the scheduler so stuck orders get settled: `php artisan schedule:work`
+   (or a cron / Task Scheduler entry running `php artisan schedule:run` every minute).
+
+## Test dashboard and mock gateway (local only)
+
+Open http://localhost/okpay/public/okpay to create deposits/payouts, see orders and the balance.
+
+Right now `.env` points `OKPAY_BASE_URL` at a **mock gateway** inside this app (`/okpay-mock`), so
+the whole flow works without real credentials: deposit → fake cashier page → signed callback →
+order becomes success. For payouts, the "Mock: paid / Mock: fail" buttons act as OKPAY.
+Put the real OKPAY values in `.env` and the same dashboard talks to real OKPAY.
+
+The dashboard and the mock have no login, so their routes only exist when `APP_ENV` is
+`local` or `testing` (see `routes/web.php`). Never deploy with `APP_ENV=local`.
+
+## Endpoints (`/api/okpay/...`)
+
+All except callbacks need `Authorization: Bearer <OKPAY_API_TOKEN>`.
+
+| Method | Path | What |
+|---|---|---|
+| POST | `payin` | Create a deposit. Answer has `order.pay_url`: send the user there. |
+| POST | `payout` | Send money to a bank account / wallet. |
+| GET | `orders/{out_trade_no}?refresh=1` | Show an order (`refresh=1` asks OKPAY first). |
+| GET | `balance?currency=PKR` | Merchant balance. |
+| GET | `banks?currency=PKR` | Bank codes for payouts. |
+| POST | `utr-repair` | India only: `out_trade_no` + `utr`. |
+| POST | `callback/payin`, `callback/payout` | Called by OKPAY. Signature checked, answers `success`. |
+
+Fields use OKPAY's own names: `currency`, `pay_type`, `money`, `account`, `userName`, `bankCode`,
+`phone`, `reserve1..3`, `realname`, `email`, `returnUrl`, `attach`, plus optional `user_id`.
+Allowed pay types and required fields per country are in `config/okpay.php` (`channels`).
+
+Example (Pakistan JazzCash deposit):
+```
+curl -X POST http://localhost/okpay/public/api/okpay/payin \
+  -H "Authorization: Bearer $OKPAY_API_TOKEN" \
+  -d currency=PKR -d pay_type=JAZZCASH -d money=500
+```
+
+Answer status: `201` accepted by OKPAY, `422` rejected (see `message`), `202` result unknown
+(order stays `pending`; `okpay:sync` settles it), `503` OKPAY not configured.
+
+## Where to put your business logic
+
+`app/Listeners/HandleOkPayOrderStatusChanged.php` runs once each time an order's status changes.
+Credit the user's balance there on payin `success` (use `pay_money`), and refund on payout `failed`.
+`success` is final, so a deposit can't be credited twice even if OKPAY repeats the callback.
+
+## Code map
+
+- `app/Services/OkPay/OkPaySigner.php`: MD5 signature (sort, skip empty, `&key=`, lowercase)
+- `app/Services/OkPay/OkPayClient.php`: HTTP calls to OKPAY
+- `app/Services/OkPay/OkPayService.php`: orders, callbacks, status queries
+- `app/Http/Controllers/OkPay/*`: API + callback controllers, `routes/api.php`
+- `app/Console/Commands/OkPaySync.php`: `php artisan okpay:sync`
+- `tests/Feature/OkPayTest.php`, `tests/Unit/OkPaySignerTest.php`: `php artisan test`
