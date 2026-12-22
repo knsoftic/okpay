@@ -46,6 +46,9 @@ class DashboardController extends Controller
                 'currencies' => $currencies,
                 'currency' => in_array('PKR', $currencies, true) ? 'PKR' : $currencies[0],
                 'channels' => $gateway->channels(),
+                // Payout bank codes (currency => code => name) for the bank dropdown;
+                // each gateway's config file is named after it (config/haoxpay.php).
+                'bankCodes' => config("{$name}.bank_codes", []),
             ]];
         });
 

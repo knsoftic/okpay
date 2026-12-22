@@ -233,6 +233,14 @@ class HaoxPayTest extends TestCase
             ->assertStatus(502);
     }
 
+    public function test_dashboard_gets_the_pkr_bank_codes_for_the_payout_dropdown(): void
+    {
+        $this->actingAs(User::factory()->create())->get('/okpay')
+            ->assertOk()
+            ->assertSee('"MEEZAN_BANK":"Meezan Bank Limited"', false)
+            ->assertSee('"UNITED_BANK_LIMITED":"United Bank Limited"', false);
+    }
+
     public function test_settings_dropdown_opens_haoxpay_settings(): void
     {
         $admin = User::factory()->create();

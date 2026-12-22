@@ -369,6 +369,8 @@
     // ---- Order forms -----------------------------------------------------
     // gateway => payin|payout => currency => pay type => required fields
     const channels = @json($gateways->map(fn ($gw) => $gw['channels']));
+    // gateway => currency => bank code => bank name (payout bank dropdown)
+    const bankCodes = @json($gateways->map(fn ($gw) => (object) $gw['bankCodes']));
     const old = @json(old());
 
     // Friendlier labels for the generic field names, per gateway, order type and currency.
@@ -395,7 +397,7 @@
             payout: {
                 INR: { account: 'UPI ID (UPI) or bank account (IMPS)', bankCode: 'IFSC code', userName: 'Beneficiary name (English letters)' },
                 BDT: { account: 'Wallet phone number' },
-                PKR: { account: 'Wallet phone / bank account', bankCode: 'Bank code (e.g. MEEZAN_BANK)' },
+                PKR: { account: 'Wallet phone / bank account', bankCode: 'Bank' },
                 PHP: { account: 'Wallet phone (09…) / bank account', bankCode: 'Bank code (e.g. BNORP, GRABPAY)' },
                 IDR: { account: 'Bank account / wallet phone', bankCode: 'Bank or wallet code (e.g. BCA, OVO)' },
                 VND: { account: 'Bank account', bankCode: 'Bank code (e.g. VIETCOMBANK)' },
@@ -430,11 +432,18 @@
                 const label = document.createElement('label');
                 label.htmlFor = id;
                 label.textContent = named[name] || baseLabels[name] || name;
-                const input = document.createElement('input');
+                // A known bank list turns the bank code box into a dropdown.
+                const banks = name === 'bankCode' && type === 'payout' ? (bankCodes[gateway()] || {})[currency.value] : null;
+                const input = document.createElement(banks ? 'select' : 'input');
+                if (banks) {
+                    input.add(new Option('Choose bank', ''));
+                    Object.entries(banks).forEach(([code, bank]) => input.add(new Option(`${bank} (${code})`, code)));
+                }
                 input.id = id;
                 input.name = name;
                 input.required = true;
                 input.value = mine[name] || '';
+                if (banks && input.selectedIndex < 0) input.value = ''; // old value not in the list
                 if (name === 'email') input.type = 'email';
                 wrap.append(label, input);
                 extra.append(wrap);

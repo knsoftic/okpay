@@ -101,4 +101,32 @@ return [
         'PHP' => ['PHP_Gcash' => 'GCASH', 'PHP_Maya' => 'MAYA'],
     ],
 
+    /**
+     * Payout bank codes, bankCode => bank name, from the docs appendix
+     * (https://haoxpay.mintlify.site/pkr/appendix). The dashboard shows
+     * them as a dropdown instead of a text box.
+     */
+    'bank_codes' => [
+        'PKR' => [
+            'EASYPAISA' => 'Easypaisa Wallet',
+            'JAZZCASH' => 'JazzCash Wallet',
+            'ALLIED_BANK_LIMITED' => 'Allied Bank Limited',
+            'ASKARI_BANK_LIMITED' => 'Askari Bank Limited',
+            'BANK_AL_HABIB_LIMITED' => 'Bank AL Habib Limited',
+            'BANK_ALFALAH_LIMITED' => 'Bank Alfalah Limited',
+            'BANK_ISLAMI_PAKISTAN_LIMITED' => 'Bank Islami Pakistan Limited',
+            'FAYSAL_BANK_LIMITED' => 'Faysal Bank Limited',
+            'FINCA_MICRO_FINANCE_BANK' => 'FINCA Micro Finance Bank',
+            'HABIB_BANK_LIMITED' => 'Habib Bank Limited',
+            'HABIB_METROPOLITAN_BANK_LIMITED' => 'Habib Metropolitan Bank Limited',
+            'JS_BANK_LIMITED' => 'JS Bank Limited',
+            'MCB_BANK_LIMITED' => 'MCB Bank Limited',
+            'MCB_ISLAMIC' => 'MCB Islamic Bank Limited',
+            'MEEZAN_BANK' => 'Meezan Bank Limited',
+            'SONERI_BANK_LIMITED' => 'Soneri Bank Limited',
+            'THE_BANK_OF_PUNJAB' => 'The Bank of Punjab',
+            'UNITED_BANK_LIMITED' => 'United Bank Limited',
+        ],
+    ],
+
 ];
