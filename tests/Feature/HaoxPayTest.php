@@ -269,12 +269,19 @@ class HaoxPayTest extends TestCase
         Http::fake(['haox.test/api/bdt/payout/balance' => Http::response(['code' => '200', 'msg' => 'SUCCESS', 'data' => ['balance' => 500000]])]);
         $order = $this->makeOrder(OkpayOrder::TYPE_PAYIN, 'BDT', '100.00');
 
-        $this->actingAs(User::factory()->create())
-            ->get('/okpay?gateway=haoxpay&currency=BDT')
+        $order->update(['status' => OkpayOrder::STATUS_SUCCESS, 'completed_at' => now()]);
+        $admin = User::factory()->create();
+
+        $this->actingAs($admin)->get('/okpay')
             ->assertOk()
-            ->assertSee('5,000.00')
-            ->assertSee('HaoxPay')
+            ->assertSee('data-gateway="haoxpay"', false)
+            ->assertSee('Deposits paid · 24h')
+            ->assertSee('HaoxPay <b>1</b>', false)
             ->assertSee($order->out_trade_no);
+
+        $this->actingAs($admin)->getJson('/okpay/balance?gateway=haoxpay&currency=BDT')
+            ->assertOk()
+            ->assertJson(['ok' => true, 'gateway' => 'haoxpay', 'currency' => 'BDT', 'balance' => '5000.00']);
     }
 
     private function makeOrder(string $type, string $currency, string $money, array $extra = []): OkpayOrder

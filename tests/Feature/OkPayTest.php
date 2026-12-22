@@ -120,11 +120,41 @@ class OkPayTest extends TestCase
         ])]);
         $order = $this->makeOrder(OkpayOrder::TYPE_PAYIN);
 
-        $this->actingAs(User::factory()->create())->get('/okpay')
+        $admin = User::factory()->create();
+
+        // The page itself doesn't wait for the gateways: balances come from /okpay/balance.
+        $this->actingAs($admin)->get('/okpay')
             ->assertOk()
-            ->assertSee('Payments dashboard')
-            ->assertSee('12,345.50')
+            ->assertSee('OKPAY balance')
+            ->assertSee('HaoxPay balance')
+            ->assertSee('Pending orders')
             ->assertSee($order->out_trade_no);
+        Http::assertNothingSent();
+
+        $this->actingAs($admin)->getJson('/okpay/balance?gateway=okpay&currency=PKR')
+            ->assertOk()
+            ->assertJson(['ok' => true, 'gateway' => 'okpay', 'currency' => 'PKR', 'balance' => '12345.50']);
+
+        // Answers are reused for a few seconds; ?fresh=1 asks the gateway again.
+        $this->actingAs($admin)->getJson('/okpay/balance?gateway=okpay&currency=PKR')->assertOk();
+        Http::assertSentCount(1);
+        $this->actingAs($admin)->getJson('/okpay/balance?gateway=okpay&currency=PKR&fresh=1')->assertOk();
+        Http::assertSentCount(2);
+    }
+
+    public function test_balance_endpoint_needs_login_and_a_known_currency(): void
+    {
+        $this->getJson('/okpay/balance?gateway=okpay&currency=PKR')->assertUnauthorized();
+
+        $admin = User::factory()->create();
+        $this->actingAs($admin)->getJson('/okpay/balance?gateway=nope&currency=PKR')->assertJsonValidationErrors('gateway');
+        $this->actingAs($admin)->getJson('/okpay/balance?gateway=okpay&currency=XXX')->assertJsonValidationErrors('currency');
+
+        config(['okpay.secret_key' => null]);
+        $this->actingAs($admin)->getJson('/okpay/balance?gateway=okpay&currency=INR')
+            ->assertOk()
+            ->assertJson(['ok' => false, 'balance' => null])
+            ->assertJsonPath('message', "OKPAY is not configured: add the Secret key in the admin panel's Settings");
     }
 
     public function test_nothing_is_saved_when_okpay_is_not_configured(): void

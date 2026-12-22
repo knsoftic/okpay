@@ -8,55 +8,93 @@ use App\Http\Requests\OkPay\PayoutRequest;
 use App\Models\OkpayOrder;
 use App\Services\Payments\Gateways;
 use App\Services\Payments\PaymentException;
+use App\Services\Payments\PaymentGateway;
 use App\Services\Payments\PaymentSettings;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 
 /**
- * Admin dashboard: balance per gateway, latest orders, and forms to create
- * a deposit or payout through OKPAY or HaoxPay. Behind the admin login.
+ * Admin dashboard: a live balance card per gateway, order counts, the latest
+ * orders, and forms to create a deposit or payout through OKPAY or HaoxPay.
+ * Behind the admin login.
  */
 class DashboardController extends Controller
 {
+    /**
+     * A balance answer is reused for this long, so several open tabs don't
+     * ask the gateway more often than this. The page polls every 15 seconds.
+     */
+    private const BALANCE_CACHE_SECONDS = 10;
+
     public function __construct(private Gateways $gateways)
     {
     }
 
-    public function index(Request $request): View
+    public function index(): View
     {
-        $names = $this->gateways->names();
-        $gatewayName = in_array($request->query('gateway'), $names, true) ? $request->query('gateway') : Gateways::OKPAY;
-        $gateway = $this->gateways->get($gatewayName);
+        $gateways = collect($this->gateways->names())->mapWithKeys(function (string $name) {
+            $gateway = $this->gateways->get($name);
+            $currencies = $this->currencies($gateway);
 
-        $channels = collect($names)->mapWithKeys(fn ($name) => [$name => $this->gateways->get($name)->channels()])->all();
-        $currencies = array_keys($channels[$gatewayName]['payin'] + $channels[$gatewayName]['payout']);
+            return [$name => [
+                'label' => $gateway->label(),
+                'currencies' => $currencies,
+                'currency' => in_array('PKR', $currencies, true) ? 'PKR' : $currencies[0],
+                'channels' => $gateway->channels(),
+            ]];
+        });
 
-        $currency = strtoupper((string) $request->query('currency'));
-        if (! in_array($currency, $currencies, true)) {
-            $currency = in_array('PKR', $currencies, true) ? 'PKR' : $currencies[0];
-        }
-
-        $balance = null;
-        $balanceError = null;
-
-        try {
-            $balance = $gateway->balance($currency);
-        } catch (PaymentException $e) {
-            $balanceError = $e->getMessage();
-        }
+        $since = now()->subDay();
 
         return view('okpay.dashboard', [
+            'gateways' => $gateways,
+            'stats' => [
+                ['label' => 'Pending orders', 'tone' => 'amber',
+                    'counts' => $this->countByGateway(OkpayOrder::where('status', OkpayOrder::STATUS_PENDING))],
+                ['label' => 'Deposits paid · 24h', 'tone' => 'green',
+                    'counts' => $this->countByGateway($this->settledSince(OkpayOrder::TYPE_PAYIN, OkpayOrder::STATUS_SUCCESS, $since))],
+                ['label' => 'Payouts sent · 24h', 'tone' => 'indigo',
+                    'counts' => $this->countByGateway($this->settledSince(OkpayOrder::TYPE_PAYOUT, OkpayOrder::STATUS_SUCCESS, $since))],
+                ['label' => 'Failed · 24h', 'tone' => 'red',
+                    'counts' => $this->countByGateway($this->settledSince(null, OkpayOrder::STATUS_FAILED, $since))],
+            ],
             'orders' => OkpayOrder::latest('id')->limit(50)->get(),
-            'gatewayLabels' => $this->gateways->labels(),
-            'gateway' => $gatewayName,
-            'channels' => $channels,
-            'currencies' => $currencies,
-            'currency' => $currency,
-            'balance' => $balance,
-            'balanceError' => $balanceError,
             'mock' => str_contains((string) app(PaymentSettings::class)->get('base_url'), '/okpay-mock'),
         ]);
+    }
+
+    /** GET /okpay/balance?gateway=haoxpay&currency=PKR — polled by the dashboard's live balance cards. */
+    public function balance(Request $request): JsonResponse
+    {
+        $name = $request->validate(['gateway' => ['required', Rule::in($this->gateways->names())]])['gateway'];
+        $gateway = $this->gateways->get($name);
+        $currency = $request->validate([
+            'currency' => ['required', Rule::in($this->currencies($gateway))],
+        ])['currency'];
+
+        $key = "dashboard-balance:{$name}:{$currency}";
+        if ($request->boolean('fresh')) {
+            Cache::forget($key);
+        }
+
+        $result = Cache::remember($key, self::BALANCE_CACHE_SECONDS, function () use ($gateway, $currency) {
+            try {
+                $balance = $gateway->balance($currency);
+                $message = null;
+            } catch (PaymentException $e) {
+                $balance = null;
+                $message = $e->getMessage();
+            }
+
+            return ['ok' => $balance !== null, 'balance' => $balance, 'message' => $message, 'checked_at' => now()->toIso8601String()];
+        });
+
+        return response()->json(['gateway' => $name, 'currency' => $currency] + $result);
     }
 
     public function payin(PayinRequest $request): RedirectResponse
@@ -105,5 +143,29 @@ class DashboardController extends Controller
         }
 
         return back()->with('success', "Order {$order->out_trade_no} checked with {$gateway->label()}: {$order->status}.");
+    }
+
+    /** @return list<string> currency codes the gateway handles (payin or payout) */
+    private function currencies(PaymentGateway $gateway): array
+    {
+        $channels = $gateway->channels();
+
+        return array_keys($channels['payin'] + $channels['payout']);
+    }
+
+    private function settledSince(?string $type, string $status, $since): Builder
+    {
+        return OkpayOrder::query()
+            ->when($type, fn (Builder $query) => $query->where('type', $type))
+            ->where('status', $status)
+            ->where('completed_at', '>=', $since);
+    }
+
+    /** @return array<string, int> gateway => count, for every gateway */
+    private function countByGateway(Builder $query): array
+    {
+        $counts = $query->selectRaw('gateway, count(*) as total')->groupBy('gateway')->pluck('total', 'gateway');
+
+        return collect($this->gateways->names())->mapWithKeys(fn ($name) => [$name => (int) ($counts[$name] ?? 0)])->all();
     }
 }

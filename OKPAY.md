@@ -42,8 +42,9 @@ To update after new code is pushed to GitHub, run the same command again.
 
 ## Admin panel and mock gateway
 
-`/okpay` (after login): balance per gateway and currency, the latest orders of both gateways, and forms
-to create a deposit or payout (choose the gateway in the form).
+`/okpay` (after login): a live balance card for each gateway (pick the currency; it asks the gateway
+every 15 seconds while the page is open, through `/okpay/balance`, cached for 10 seconds), order counts,
+forms to create a deposit or payout (OKPAY / HaoxPay toggle), and the latest orders with a gateway filter.
 `/okpay/settings`: a gateway dropdown (OKPAY / HaoxPay) that opens that gateway's credentials,
 callback URLs and server IP; plus the API token (show, copy, replace) and the admin PIN.
 Locally: http://localhost/okpay/public/login

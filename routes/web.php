@@ -28,6 +28,7 @@ Route::middleware('signed:relative')->controller(AdminSetupController::class)->g
 Route::middleware('auth')->prefix('okpay')->name('okpay.web.')->group(function () {
     Route::controller(DashboardController::class)->group(function () {
         Route::get('/', 'index')->name('index');
+        Route::get('balance', 'balance')->name('balance');
         Route::post('payin', 'payin')->name('payin');
         Route::post('payout', 'payout')->name('payout');
         Route::post('orders/{outTradeNo}/refresh', 'refresh')->name('refresh');

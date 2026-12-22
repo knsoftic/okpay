@@ -70,6 +70,7 @@
         p { margin: 0 0 14px; line-height: 1.5; }
         @media (max-width: 640px) { .topbar .wrap { flex-wrap: wrap; } .logout .muted { display: none; } }
     </style>
+    @stack('styles')
 </head>
 <body>
 @auth
