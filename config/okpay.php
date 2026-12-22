@@ -17,6 +17,8 @@ return [
     'mch_id' => env('OKPAY_MCH_ID'),
     'secret_key' => env('OKPAY_SECRET_KEY'),
     'timeout' => (int) env('OKPAY_TIMEOUT', 30),
+    // Call OKPAY over IPv4 ("v4"), so it sees the IP you whitelisted. "v6" or empty to change.
+    'ip_version' => env('OKPAY_IP_VERSION', 'v4'),
 
     /*
     |--------------------------------------------------------------------------

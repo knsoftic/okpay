@@ -99,6 +99,10 @@ class HaoxPayClient
             $response = Http::asJson()
                 ->acceptJson()
                 ->connectTimeout(10)
+                // HaoxPay checks the caller's IP against your whitelist, which normally
+                // holds the server's IPv4. Without this, a server with IPv6 calls from
+                // its IPv6 address and gets "wrong ip address".
+                ->withOptions(array_filter(['force_ip_resolve' => config('haoxpay.ip_version')]))
                 ->timeout($this->timeout)
                 ->post($this->url($path), $params);
         } catch (ConnectionException $e) {

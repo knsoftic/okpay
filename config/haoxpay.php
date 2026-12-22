@@ -17,6 +17,8 @@ return [
     'secret_key' => env('HAOXPAY_SECRET_KEY'),
     'return_url' => env('HAOXPAY_RETURN_URL'),
     'timeout' => (int) env('HAOXPAY_TIMEOUT', 30),
+    // Call HaoxPay over IPv4 ("v4"), so it sees the IP you whitelisted. "v6" or empty to change.
+    'ip_version' => env('HAOXPAY_IP_VERSION', 'v4'),
 
     // Leave empty to use this app's routes: /api/haoxpay/callback/payin and /payout.
     'payin_notify_url' => env('HAOXPAY_PAYIN_NOTIFY_URL'),

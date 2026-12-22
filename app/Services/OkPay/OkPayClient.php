@@ -106,6 +106,8 @@ class OkPayClient
             $response = Http::asForm()
                 ->acceptJson()
                 ->connectTimeout(10)
+                // Call from the server's IPv4, the address in OKPAY's IP whitelist.
+                ->withOptions(array_filter(['force_ip_resolve' => config('okpay.ip_version')]))
                 ->timeout($this->timeout)
                 ->post($this->url($path), $params);
         } catch (ConnectionException $e) {
