@@ -45,6 +45,18 @@
                 @csrf
                 <button class="btn full" data-busy="Asking {{ $gateway->label() }}…"><x-icon name="refresh"/> Check status with {{ $gateway->label() }}</button>
             </form>
+
+            @if ($workspace->byAdmin() && $order->isDeletable())
+                <details class="ask below">
+                    <summary class="btn-danger full"><x-icon name="trash"/> Delete this order</summary>
+                    <form class="ask-box" method="post" action="{{ $workspace->url('order.delete', ['outTradeNo' => $order->out_trade_no]) }}">
+                        @csrf
+                        @method('DELETE')
+                        <p>It is removed from the history for good. This can't be undone.</p>
+                        <button class="btn-danger solid full" data-busy="Deleting…">Delete for good</button>
+                    </form>
+                </details>
+            @endif
         </section>
 
         <aside>

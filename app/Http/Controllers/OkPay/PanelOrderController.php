@@ -12,6 +12,7 @@ use App\Support\Workspace;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
 
@@ -48,7 +49,7 @@ class PanelOrderController extends Controller
         return $this->create($request, OkpayOrder::TYPE_PAYOUT, $request->validated());
     }
 
-    /** All orders, with filters; an exact order number opens that order. */
+    /** Orders with filters, without the hidden ones unless the admin asks; an exact order number opens that order. */
     public function index(Request $request): View|RedirectResponse
     {
         $workspace = Workspace::of($request);
@@ -60,7 +61,7 @@ class PanelOrderController extends Controller
         ];
 
         if ($filters['q'] !== '') {
-            $exact = $workspace->orders()
+            $exact = $workspace->openOrders()
                 ->where(fn ($query) => $query->where('out_trade_no', $filters['q'])->orWhere('transaction_id', $filters['q']))
                 ->limit(2)->pluck('out_trade_no');
 
@@ -69,7 +70,7 @@ class PanelOrderController extends Controller
             }
         }
 
-        $orders = $workspace->orders()
+        $matching = $workspace->orders()
             ->when($filters['type'], fn ($query, $type) => $query->where('type', $type))
             ->when($filters['status'], fn ($query, $status) => $query->where('status', $status))
             ->when($filters['gateway'], fn ($query, $gateway) => $query->where('gateway', $gateway))
@@ -79,14 +80,55 @@ class PanelOrderController extends Controller
                     ->orWhere('transaction_id', 'like', $like)
                     ->orWhere('account', 'like', $like)
                     ->orWhere('user_name', 'like', $like));
-            })
-            ->latest('id')
-            ->paginate(25)
-            ->withQueryString();
+            });
+
+        $admin = $workspace->byAdmin();
+        $showHidden = $admin && $request->boolean('hidden');
+        $deletable = $admin ? $workspace->orders()->deletable() : null;
 
         return view('okpay.orders', [
-            'orders' => $orders, 'filters' => $filters, 'gateways' => $workspace->gateways(),
+            'orders' => (clone $matching)->when(! $showHidden, fn ($query) => $query->recent())
+                ->latest('id')->paginate(25)->withQueryString(),
+            'filters' => $filters,
+            'gateways' => $workspace->gateways(),
+            'showHidden' => $showHidden,
+            'hiddenCount' => $admin ? (clone $matching)->hidden()->count() : 0,
+            'history' => $admin ? [
+                'count' => $deletable->count(),
+                'last' => (int) $deletable->max('id'),
+                'pending' => $workspace->orders()->count() - $deletable->count(),
+            ] : null,
         ]);
+    }
+
+    /** Admin: delete this account's history for good. Pending orders stay: their money may still move. */
+    public function destroyAll(Request $request): RedirectResponse
+    {
+        $workspace = Workspace::of($request);
+        // Only what the admin saw when confirming, not an order that finished since.
+        $last = $request->validate(['last' => ['required', 'integer', 'min:1']])['last'];
+
+        $count = $workspace->orders()->deletable()->where('id', '<=', $last)->delete();
+        Log::info('Order history deleted', ['account_id' => $workspace->id(), 'orders' => $count, 'by' => $request->user()->id]);
+
+        return redirect()->to($workspace->url('orders'))
+            ->with('success', "Deleted {$count} ".Str::plural('order', $count)." of {$workspace->name()}.");
+    }
+
+    /** Admin: delete one order for good. */
+    public function destroy(Request $request, string $outTradeNo): RedirectResponse
+    {
+        $workspace = Workspace::of($request);
+        $order = $this->order($workspace, $outTradeNo);
+
+        if (! $order->isDeletable()) {
+            return back()->with('error', 'This order is still pending. It can be deleted when the gateway has settled it.');
+        }
+
+        $order->delete();
+        Log::info('Order deleted', ['account_id' => $workspace->id(), 'out_trade_no' => $outTradeNo, 'by' => $request->user()->id]);
+
+        return redirect()->to($workspace->url('orders'))->with('success', "Order {$outTradeNo} deleted.");
     }
 
     public function show(Request $request, string $outTradeNo): View
@@ -184,7 +226,7 @@ class PanelOrderController extends Controller
 
     private function order(Workspace $workspace, string $outTradeNo): OkpayOrder
     {
-        return $workspace->orders()->where('out_trade_no', $outTradeNo)->firstOrFail();
+        return $workspace->openOrders()->where('out_trade_no', $outTradeNo)->firstOrFail();
     }
 
     private function oneOf(Request $request, string $field, array $allowed): ?string

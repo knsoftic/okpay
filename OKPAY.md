@@ -63,7 +63,9 @@ The same pages for the main account (`/okpay/...`) and, for the admin, for one a
   `balance`, cached for 10 seconds per account), totals of the last 24 hours, latest orders.
 - `pay-in`: makes a deposit and shows its payment link. `pay-out`: shows a summary to confirm, then sends.
   Each opened form can be sent once, so a double click can't pay twice.
-- `orders`: search and filters; an exact order number or transaction ID opens the order, where its status can be checked.
+- `orders`: the last 7 days (`OkpayOrder::HIDE_AFTER_DAYS`); older orders are hidden, not deleted, and only the admin can
+  show them. The admin can also delete one order or an account's whole history for good; pending orders stay for
+  30 days, as long as `okpay:sync` still asks about them. Search and filters; an exact order number or transaction ID opens the order, where its status can be checked.
 
 Admin only: `/okpay/accounts` and `/okpay/settings` (main account credentials, API token, admin PIN).
 Locally: http://localhost/okpay/public/login

@@ -350,6 +350,77 @@ class AccountsTest extends TestCase
         }
     }
 
+    public function test_orders_are_hidden_after_seven_days_but_kept(): void
+    {
+        $ali = $this->account('Ali', '7391', '2002', 'ali-secret');
+        $old = $this->order($ali->id, 'pending', 8);
+        $new = $this->order($ali->id, 'success', 6);
+
+        $this->actingAs($ali);
+        foreach (['/okpay', '/okpay/orders', '/okpay/orders?hidden=1'] as $page) {
+            $this->get($page)->assertOk()->assertSee($new->out_trade_no)->assertDontSee($old->out_trade_no)->assertDontSee('Delete history');
+        }
+        $this->get("/okpay/orders?q={$old->out_trade_no}")->assertOk()->assertSee('No order matches');
+        $this->get("/okpay/orders/{$old->out_trade_no}")->assertNotFound();
+        $this->post("/okpay/orders/{$old->out_trade_no}/refresh")->assertNotFound();
+
+        // The admin can show them, and the gateway's result still arrives.
+        $this->actingAs($this->admin);
+        $url = "/okpay/accounts/{$ali->id}/orders";
+        $this->get($url)->assertSee('Show 1 hidden')->assertDontSee($old->out_trade_no);
+        $this->get("{$url}?hidden=1")->assertSee($old->out_trade_no)->assertSee($new->out_trade_no);
+        $this->get("{$url}?hidden=1&status=success")->assertDontSee($old->out_trade_no)->assertSee($new->out_trade_no);
+        $this->get("{$url}/{$old->out_trade_no}")->assertOk();
+        $this->notify($old, '2002', 'ali-secret')->assertOk();
+        $this->assertSame('success', $old->refresh()->status);
+    }
+
+    public function test_only_the_admin_deletes_history_and_only_of_that_account(): void
+    {
+        $ali = $this->account('Ali', '7391');
+        $bob = $this->account('Bob', '5170');
+        $done = $this->order($ali->id, 'success');
+        $failed = $this->order($ali->id, 'failed', 20);
+        $pending = $this->order($ali->id, 'pending');
+        $forgotten = $this->order($ali->id, 'pending', 31); // the gateway is no longer asked about it
+        $others = [$this->order($bob->id, 'success'), $this->order(null, 'success')];
+        $last = OkpayOrder::max('id');
+        $later = $this->order($ali->id, 'success'); // finished after the admin opened the page
+
+        $this->actingAs($ali)->delete('/okpay/orders', ['last' => $last])->assertForbidden();
+        $this->actingAs($ali)->delete("/okpay/orders/{$done->out_trade_no}")->assertForbidden();
+        $this->actingAs($ali)->delete("/okpay/accounts/{$ali->id}/orders", ['last' => $last])->assertForbidden();
+        $this->assertSame(7, OkpayOrder::count());
+
+        $this->actingAs($this->admin);
+        $this->get("/okpay/accounts/{$ali->id}/orders")->assertSee('Delete 4 orders of Ali?')->assertSee('1 pending order stays');
+        $this->delete("/okpay/accounts/{$ali->id}/orders")->assertSessionHasErrors('last');
+        $this->delete("/okpay/accounts/{$ali->id}/orders", ['last' => $last])
+            ->assertRedirect("/okpay/accounts/{$ali->id}/orders")->assertSessionHas('success', 'Deleted 3 orders of Ali.');
+
+        $this->assertSame(
+            collect([$pending, $later, ...$others])->pluck('id')->sort()->values()->all(),
+            OkpayOrder::orderBy('id')->pluck('id')->all()
+        );
+    }
+
+    public function test_admin_deletes_one_finished_order(): void
+    {
+        $ali = $this->account('Ali', '7391');
+        $done = $this->order($ali->id, 'success');
+        $pending = $this->order($ali->id, 'pending');
+        $url = "/okpay/accounts/{$ali->id}/orders";
+
+        $this->actingAs($ali)->get("/okpay/orders/{$done->out_trade_no}")->assertOk()->assertDontSee('Delete this order');
+        $this->actingAs($this->admin);
+        $this->get("{$url}/{$done->out_trade_no}")->assertSee('Delete this order');
+        $this->get("{$url}/{$pending->out_trade_no}")->assertDontSee('Delete this order');
+        $this->delete("{$url}/{$pending->out_trade_no}")->assertSessionHas('error');
+        $this->delete("/okpay/orders/{$done->out_trade_no}")->assertNotFound(); // not an order of the main account
+        $this->delete("{$url}/{$done->out_trade_no}")->assertRedirect($url)->assertSessionHas('success');
+        $this->assertSame([$pending->id], OkpayOrder::pluck('id')->all());
+    }
+
     public function test_an_account_login_does_not_reset_the_wrong_pin_count(): void
     {
         $this->account('Ali', '7391');
@@ -391,12 +462,16 @@ class AccountsTest extends TestCase
         return $data + ['once' => (string) Str::uuid()];
     }
 
-    private function order(?int $accountId): OkpayOrder
+    private function order(?int $accountId, string $status = 'pending', int $daysOld = 0): OkpayOrder
     {
-        return OkpayOrder::create([
+        $order = new OkpayOrder([
             'account_id' => $accountId, 'gateway' => 'haoxpay', 'type' => 'payin', 'out_trade_no' => OkpayOrder::newOrderNumber(),
-            'currency' => 'PKR', 'pay_type' => 'PKR_Easypaisa', 'money' => 500, 'status' => 'pending', 'api_code' => 200,
+            'currency' => 'PKR', 'pay_type' => 'PKR_Easypaisa', 'money' => 500, 'status' => $status, 'api_code' => 200,
         ]);
+        $order->created_at = now()->subDays($daysOld);
+        $order->save();
+
+        return $order;
     }
 
     private function notify(OkpayOrder $order, string $merchant, string $secret): TestResponse

@@ -63,9 +63,22 @@ class Workspace
         return $this->settings ??= PaymentSettings::forAccount($this->id());
     }
 
+    /** Every order of this account, hidden ones too. */
     public function orders(): Builder
     {
         return OkpayOrder::query()->ofAccount($this->id());
+    }
+
+    /** Is the admin looking? Accounts can't show hidden orders or delete history. */
+    public function byAdmin(): bool
+    {
+        return $this->visiting || $this->account === null;
+    }
+
+    /** The orders that can be opened here: all for the admin, the ones not hidden for an account. */
+    public function openOrders(): Builder
+    {
+        return $this->byAdmin() ? $this->orders() : $this->orders()->recent();
     }
 
     public function gateway(string $name): PaymentGateway

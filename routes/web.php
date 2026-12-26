@@ -45,6 +45,8 @@ $workspacePages = function () {
         Route::get('orders/{outTradeNo}', 'show')->name('order');
         Route::post('orders/{outTradeNo}/refresh', 'refresh')->name('refresh');
         Route::post('orders/{outTradeNo}/utr', 'utr')->name('utr');
+        Route::delete('orders', 'destroyAll')->middleware(AdminOnly::class)->name('orders.delete');
+        Route::delete('orders/{outTradeNo}', 'destroy')->middleware(AdminOnly::class)->name('order.delete');
     });
 };
 

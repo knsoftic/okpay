@@ -24,7 +24,7 @@ class OkPaySync extends Command
         $orders = OkpayOrder::pending()
             ->where('created_at', '<=', now()->subMinutes((int) $this->option('older-than')))
             // OKPAY keeps only last month's and this month's data.
-            ->where('created_at', '>=', now()->subDays(30))
+            ->where('created_at', '>=', now()->subDays(OkpayOrder::SYNC_DAYS))
             ->oldest()
             ->limit((int) $this->option('limit'))
             ->get();

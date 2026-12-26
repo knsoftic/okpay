@@ -31,11 +31,11 @@ class DashboardController extends Controller
             'stats' => [
                 'payin' => $this->paidToday($workspace, OkpayOrder::TYPE_PAYIN),
                 'payout' => $this->paidToday($workspace, OkpayOrder::TYPE_PAYOUT),
-                'pending' => $workspace->orders()->pending()->count(),
+                'pending' => $workspace->orders()->recent()->pending()->count(),
                 'failed' => $workspace->orders()->where('status', OkpayOrder::STATUS_FAILED)
                     ->where('completed_at', '>=', now()->subDay())->count(),
             ],
-            'orders' => $workspace->orders()->latest('id')->limit(10)->get(),
+            'orders' => $workspace->orders()->recent()->latest('id')->limit(10)->get(),
         ]);
     }
 

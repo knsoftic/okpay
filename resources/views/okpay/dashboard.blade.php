@@ -57,7 +57,7 @@
             </form>
         </div>
         @if ($orders->isEmpty())
-            <p class="empty">No orders yet. Start with a pay in or a pay out.</p>
+            <p class="empty">No orders in the last {{ \App\Models\OkpayOrder::HIDE_AFTER_DAYS }} days. Start with a pay in or a pay out.</p>
         @else
             @include('okpay.partials.order-list')
             <a class="more" href="{{ $workspace->url('orders') }}">All orders <x-icon name="next"/></a>

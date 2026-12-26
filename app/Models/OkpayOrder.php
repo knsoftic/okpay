@@ -15,6 +15,12 @@ class OkpayOrder extends Model
     public const STATUS_SUCCESS = 'success';
     public const STATUS_FAILED = 'failed';
 
+    /** Orders older than this are hidden from accounts, not deleted. The admin can still show them. */
+    public const HIDE_AFTER_DAYS = 7;
+
+    /** Pending orders are checked with the gateway for this long (it keeps only last month's data). */
+    public const SYNC_DAYS = 30;
+
     protected $fillable = [
         'user_id', 'account_id', 'gateway', 'type', 'out_trade_no', 'transaction_id', 'currency', 'pay_type',
         'money', 'pay_money', 'real_money', 'ratio', 'single_ratio', 'status',
@@ -90,6 +96,29 @@ class OkpayOrder extends Model
     public function isPending(): bool
     {
         return $this->status === self::STATUS_PENDING;
+    }
+
+    /** Not hidden yet. */
+    public function scopeRecent(Builder $query): Builder
+    {
+        return $query->where('created_at', '>=', now()->subDays(self::HIDE_AFTER_DAYS));
+    }
+
+    public function scopeHidden(Builder $query): Builder
+    {
+        return $query->where('created_at', '<', now()->subDays(self::HIDE_AFTER_DAYS));
+    }
+
+    /** Pending orders can't be deleted while the gateway may still report their result. */
+    public function isDeletable(): bool
+    {
+        return ! $this->isPending() || $this->created_at < now()->subDays(self::SYNC_DAYS);
+    }
+
+    public function scopeDeletable(Builder $query): Builder
+    {
+        return $query->where(fn (Builder $query) => $query->where('status', '!=', self::STATUS_PENDING)
+            ->orWhere('created_at', '<', now()->subDays(self::SYNC_DAYS)));
     }
 
     public function scopePending(Builder $query): Builder
