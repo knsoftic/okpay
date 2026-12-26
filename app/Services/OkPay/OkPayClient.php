@@ -2,6 +2,7 @@
 
 namespace App\Services\OkPay;
 
+use App\Services\Payments\IpWhitelist;
 use App\Services\Payments\PaymentSettings;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
@@ -13,6 +14,8 @@ use Illuminate\Support\Str;
  */
 class OkPayClient
 {
+    private const WRONG_IP = '16';
+
     public function __construct(
         private ?string $baseUrl,
         private ?string $mchId,
@@ -120,6 +123,10 @@ class OkPayClient
                 $response->status(),
                 Str::limit(trim($response->body()), 200)
             ));
+        }
+
+        if ((string) $json['code'] === self::WRONG_IP) {
+            $json['msg'] = IpWhitelist::message('OKPAY', (string) ($json['msg'] ?? ''), $response->handlerStats());
         }
 
         return $json;

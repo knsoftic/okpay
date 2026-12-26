@@ -225,6 +225,23 @@ class AccountsTest extends TestCase
             ->assertRedirect('/okpay/pay-out')->assertSessionHas('error', 'HaoxPay refused it: No balance');
     }
 
+    public function test_a_wrong_ip_error_names_the_ip_to_whitelist(): void
+    {
+        $ali = $this->account('Ali', '7391');
+        Http::fake(['haox.test/*' => Http::response(['code' => '-6', 'msg' => 'wrong ip address 187.77.138.214'])]);
+        $error = 'IP 187.77.138.214 is not whitelisted at HaoxPay.';
+
+        $this->actingAs($ali)->from('/okpay/pay-in')->post('/okpay/payin', $this->form([
+            'gateway' => 'haoxpay', 'currency' => 'PKR', 'pay_type' => 'PKR_Jazzcash', 'money' => 250,
+        ]))->assertRedirect('/okpay/pay-in');
+        $this->assertStringContainsString($error, session('error'));
+
+        $order = OkpayOrder::sole();
+        $this->assertSame(OkpayOrder::STATUS_FAILED, $order->status);
+        $this->actingAs($ali)->get("/okpay/orders/{$order->out_trade_no}")->assertSee($error);
+        $this->assertStringContainsString($error, $this->actingAs($ali)->getJson('/okpay/balance?gateway=haoxpay&currency=PKR')->json('message'));
+    }
+
     public function test_switching_an_account_off_stops_its_pin_and_its_open_login(): void
     {
         $ali = $this->account('Ali', '7391', '2002', 'ali-secret');

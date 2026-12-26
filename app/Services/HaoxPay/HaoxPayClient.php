@@ -2,6 +2,7 @@
 
 namespace App\Services\HaoxPay;
 
+use App\Services\Payments\IpWhitelist;
 use App\Services\Payments\PaymentSettings;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
@@ -14,6 +15,8 @@ use Illuminate\Support\Str;
  */
 class HaoxPayClient
 {
+    private const WRONG_IP = '-6';
+
     public function __construct(
         private ?string $baseUrl,
         private ?string $merchantId,
@@ -118,6 +121,10 @@ class HaoxPayClient
         }
 
         $json['code'] = (string) $json['code'];
+
+        if ($json['code'] === self::WRONG_IP) {
+            $json['msg'] = IpWhitelist::message('HaoxPay', (string) ($json['msg'] ?? ''), $response->handlerStats());
+        }
 
         return $json;
     }

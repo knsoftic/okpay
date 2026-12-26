@@ -30,7 +30,8 @@ account that made the order. The callback URLs and the server IP to whitelist ar
    in `.env` (`.env` still works as a fallback). The API token for your system is shown there too.
 3. The gateways must reach the callback URLs from the internet. Either set `APP_URL` to a public URL
    (live server, or a tunnel such as ngrok), or set `OKPAY_PAYIN_NOTIFY_URL` / `HAOXPAY_PAYIN_NOTIFY_URL` etc.
-4. Give each gateway your server's IP for their whitelist (OKPAY code 16 / HaoxPay code -6 = IP error).
+4. Give each gateway your server's IP for their whitelist (OKPAY code 16 / HaoxPay code -6 = IP error;
+   the panel then names the IP that is missing). Each account's merchant ID has its own whitelist.
 5. Run the scheduler so stuck orders get settled: `php artisan schedule:work`
    (or a cron / Task Scheduler entry running `php artisan schedule:run` every minute).
 

@@ -265,6 +265,15 @@ class OkPayTest extends TestCase
     }
 
     /** Send the callback as OKPAY does: a raw x-www-form-urlencoded body. */
+    public function test_code_16_is_explained_as_a_missing_whitelist_ip(): void
+    {
+        Http::fake(['*' => Http::response(['code' => 16, 'msg' => 'IP error'])]);
+
+        $message = $this->actingAs(User::factory()->create())->getJson('/okpay/balance?gateway=okpay&currency=PKR')->json('message');
+
+        $this->assertStringContainsString("This server's IP is not whitelisted at OKPAY.", $message);
+    }
+
     private function sendCallback(string $type, array $params): TestResponse
     {
         return $this->call('POST', "/api/okpay/callback/{$type}", [], [], [], [
