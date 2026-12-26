@@ -49,6 +49,10 @@
                     <a href="{{ route('okpay.web.accounts.index') }}" @if ($onAccounts) aria-current="page" @endif><x-icon name="accounts"/> Accounts</a>
                     <a href="{{ route('okpay.web.settings') }}" @if (request()->routeIs('okpay.web.settings')) aria-current="page" @endif><x-icon name="settings"/> Settings</a>
                 </nav>
+            @else
+                <nav class="menu" aria-label="Login">
+                    <a href="{{ route('okpay.web.pin') }}" @if (request()->routeIs('okpay.web.pin')) aria-current="page" @endif><x-icon name="key"/> Change PIN</a>
+                </nav>
             @endif
 
             <form class="side-foot" method="post" action="{{ route('logout') }}">
@@ -63,6 +67,8 @@
                 <span class="top-actions">
                     @if ($user->is_admin)
                         <a class="icon-btn" href="{{ route('okpay.web.settings') }}" aria-label="Settings"><x-icon name="settings"/></a>
+                    @else
+                        <a class="icon-btn" href="{{ route('okpay.web.pin') }}" aria-label="Change PIN"><x-icon name="key"/></a>
                     @endif
                     <form method="post" action="{{ route('logout') }}">@csrf<button class="icon-btn" aria-label="Log out"><x-icon name="logout"/></button></form>
                 </span>

@@ -12,7 +12,7 @@ Everyone logs in at `/login` with a 4-digit PIN; the PIN alone says who it is, s
   credentials, changes them later, switches accounts off and on, and can open an account and work in it (a yellow
   bar says so). The admin's own credentials (Settings) are the "main account".
 - **Account**: pay in, pay out, live balance and orders (search, check status, send a transaction ID) through its own
-  credentials. It can't see or change credentials, and sees only its own orders.
+  credentials. It can't see or change credentials, and sees only its own orders. It can change its own PIN (Change PIN).
 
 Credentials of an account are saved encrypted in `account_settings` and never fall back to `.env` or to the main
 account. Orders carry `account_id` (empty = main account); callbacks and `okpay:sync` use the credentials of the

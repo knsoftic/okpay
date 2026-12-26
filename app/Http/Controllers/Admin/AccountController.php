@@ -120,7 +120,7 @@ class AccountController extends Controller
         $account->save();
 
         if (filled($data['pin'] ?? null)) {
-            $this->logOutEverywhere($account);
+            $account->logOutEverywhere();
         }
 
         return redirect()->route('okpay.web.accounts.edit', $account)
@@ -146,21 +146,12 @@ class AccountController extends Controller
         $account->forceFill(['is_active' => (bool) $active])->save();
 
         if (! $account->is_active) {
-            $this->logOutEverywhere($account);
+            $account->logOutEverywhere();
         }
 
         return back()->with('success', $account->is_active
             ? "\"{$account->name}\" is on again."
             : "\"{$account->name}\" is off. Its PIN no longer works.");
-    }
-
-    private function logOutEverywhere(User $account): void
-    {
-        $account->forceFill(['remember_token' => Str::random(60)])->save();
-
-        if (config('session.driver') === 'database') {
-            DB::table(config('session.table', 'sessions'))->where('user_id', $account->id)->delete();
-        }
     }
 
     /** The gateway addresses of the main account, so they don't have to be typed for every account. */

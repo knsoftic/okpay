@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 
@@ -61,6 +62,18 @@ class User extends Authenticatable
             'pin_key' => self::pinKey($pin),
             'remember_token' => Str::random(60),
         ]);
+    }
+
+    /** End this user's open logins and "keep me logged in", except the given session. */
+    public function logOutEverywhere(?string $exceptSession = null): void
+    {
+        $this->forceFill(['remember_token' => Str::random(60)])->save();
+
+        if (config('session.driver') === 'database') {
+            DB::table(config('session.table', 'sessions'))->where('user_id', $this->id)
+                ->when($exceptSession, fn ($query) => $query->where('id', '!=', $exceptSession))
+                ->delete();
+        }
     }
 
     public static function findByPin(string $pin): ?self

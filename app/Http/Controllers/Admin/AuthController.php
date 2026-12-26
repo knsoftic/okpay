@@ -15,7 +15,8 @@ use Illuminate\View\View;
 /**
  * Login with a 4-digit PIN, which also says who it is: the admin or one of the
  * accounts. The admin PIN is set from the one-time link that
- * `php artisan okpay:admin-link` prints; the admin sets the PINs of accounts.
+ * `php artisan okpay:admin-link` prints; the admin sets the PINs of accounts,
+ * and an account can change its own.
  */
 class AuthController extends Controller
 {

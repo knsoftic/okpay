@@ -8,6 +8,7 @@ use App\Services\HaoxPay\HaoxPaySigner;
 use App\Services\Payments\PaymentSettings;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 use Illuminate\Testing\TestResponse;
@@ -283,6 +284,54 @@ class AccountsTest extends TestCase
         $settings = PaymentSettings::forAccount($ali->id);
         $this->assertSame(['2222', 'ali-secret', '55', 'k'], array_map($settings->get(...), ['haoxpay_merchant_id', 'haoxpay_secret_key', 'mch_id', 'secret_key']));
         $this->assertSame('1001', PaymentSettings::forAccount(null)->get('haoxpay_merchant_id')); // the main account is untouched
+    }
+
+    public function test_an_account_changes_its_own_pin(): void
+    {
+        config(['session.driver' => 'database']); // before the first request
+        $ali = $this->account('Ali', '7391');
+        $change = fn (string $current, string $new, ?string $again = null) => $this->actingAs($ali->fresh())->from('/okpay/pin')
+            ->put('/okpay/pin', ['current_pin' => $current, 'pin' => $new, 'pin_confirmation' => $again ?? $new]);
+
+        $this->actingAs($ali)->get('/okpay')->assertSee('/okpay/pin');
+        $this->actingAs($ali)->get('/okpay/pin')->assertOk()->assertSee('Ali');
+
+        $change('7391', '5170', '5171')->assertSessionHasErrors('pin');
+        $change('7391', '1234')->assertSessionHasErrors('pin');
+        $change('0000', '5170')->assertSessionHasErrors('current_pin');
+        $change('7391', '4826')->assertSessionHasErrors(['pin' => "This PIN can't be used. Choose another one."]); // the admin's
+        $this->assertTrue(User::findByPin('7391')->is($ali));
+
+        DB::table('sessions')->insert(['id' => 'other-phone', 'user_id' => $ali->id, 'payload' => '', 'last_activity' => time()]);
+        DB::table('sessions')->insert(['id' => 'admins', 'user_id' => $this->admin->id, 'payload' => '', 'last_activity' => time()]);
+        $change('7391', '5170')->assertRedirect(route('okpay.web.pin'))->assertSessionHasNoErrors()->assertSessionHas('success');
+        $this->assertNull(User::findByPin('7391'));
+        $this->assertTrue(User::findByPin('5170')->is($ali));
+        $this->assertDatabaseMissing('sessions', ['id' => 'other-phone']);
+        $this->assertDatabaseHas('sessions', ['id' => 'admins']);
+        $this->assertTrue(User::findByPin('4826')->is($this->admin));
+    }
+
+    public function test_an_account_cannot_search_for_used_pins(): void
+    {
+        $ali = $this->account('Ali', '7391');
+        $this->actingAs($ali);
+
+        foreach (range(1, 5) as $try) {
+            $this->put('/okpay/pin', ['current_pin' => '7391', 'pin' => '4826', 'pin_confirmation' => '4826'])->assertSessionHasErrors('pin');
+        }
+        $this->put('/okpay/pin', ['current_pin' => '7391', 'pin' => '5170', 'pin_confirmation' => '5170']);
+        $this->assertStringContainsString('Too many tries', session('errors')->first('pin'));
+
+        $this->travel(61)->minutes();
+        $this->put('/okpay/pin', ['current_pin' => '7391', 'pin' => '5170', 'pin_confirmation' => '5170'])->assertSessionHasNoErrors();
+    }
+
+    public function test_the_admins_pin_is_changed_in_settings_only(): void
+    {
+        $this->actingAs($this->admin)->get('/okpay/pin')->assertRedirect(route('okpay.web.settings'));
+        $this->actingAs($this->admin)->put('/okpay/pin', ['current_pin' => '4826', 'pin' => '5170', 'pin_confirmation' => '5170'])->assertForbidden();
+        $this->actingAs($this->admin)->get('/okpay')->assertDontSee('/okpay/pin"', false);
     }
 
     public function test_sync_asks_with_the_credentials_of_each_orders_account(): void

@@ -6,7 +6,7 @@ use App\Models\User;
 use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 
-/** The PIN alone says who logs in, so two accounts can't share one. Only the admin sets PINs, so only the admin sees this message. */
+/** The PIN alone says who logs in, so two accounts can't share one. For the admin's forms only: an account must not learn which PINs are used (see PinController). */
 class FreePin implements ValidationRule
 {
     public function __construct(private ?int $exceptId = null)

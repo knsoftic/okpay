@@ -6,6 +6,7 @@ use App\Http\Controllers\Admin\AuthController;
 use App\Http\Controllers\OkPay\DashboardController;
 use App\Http\Controllers\OkPay\MockGatewayController;
 use App\Http\Controllers\OkPay\PanelOrderController;
+use App\Http\Controllers\OkPay\PinController;
 use App\Http\Controllers\OkPay\SettingsController;
 use App\Http\Middleware\AdminOnly;
 use App\Http\Middleware\OpenWorkspace;
@@ -50,6 +51,10 @@ $workspacePages = function () {
 Route::middleware(['auth', OpenWorkspace::class])->prefix('okpay')->name('okpay.web.')->group(function () use ($workspacePages) {
     // Your own account: the logged-in account's, or the main account for the admin.
     Route::group([], $workspacePages);
+
+    // An account's own PIN (the admin's is in Settings).
+    Route::get('pin', [PinController::class, 'edit'])->name('pin');
+    Route::put('pin', [PinController::class, 'update'])->name('pin.update');
 
     Route::middleware(AdminOnly::class)->group(function () use ($workspacePages) {
         // Settings of the main account: gateway credentials, API token, admin PIN.
