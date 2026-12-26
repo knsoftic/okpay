@@ -37,11 +37,17 @@ interface PaymentGateway
     /** Available balance in normal units, e.g. "1234.50". @throws PaymentException */
     public function balance(string $currency): string;
 
+    /** @return list<string> currencies in which submitUtr() works */
+    public function utrCurrencies(): array;
+
     /**
      * Send the customer's payment reference (UTR) for a payin that was paid
      * but not credited. @return array{ok: bool, message: string} @throws PaymentException
      */
     public function submitUtr(OkpayOrder $order, string $utr): array;
+
+    /** Check and apply a callback. True = answer success; false makes the gateway retry. */
+    public function handleCallback(string $type, array $params): bool;
 
     /** Did the gateway accept the order when it was created? */
     public function accepted(OkpayOrder $order): bool;

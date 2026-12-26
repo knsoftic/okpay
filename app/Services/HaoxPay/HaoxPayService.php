@@ -34,7 +34,7 @@ class HaoxPayService implements PaymentGateway
     /** Currencies that take a UTR / transaction id for a paid but not credited payin. */
     private const UTR_CURRENCIES = ['INR', 'PKR'];
 
-    public function __construct(private HaoxPayClient $client)
+    public function __construct(private HaoxPayClient $client, private PaymentSettings $settings)
     {
     }
 
@@ -88,7 +88,7 @@ class HaoxPayService implements PaymentGateway
                 'payerName' => $input['realname'] ?? null,
                 'payerPhone' => $input['phone'] ?? null,
                 'payerEmail' => $input['email'] ?? null,
-                'redirectUrl' => ($input['returnUrl'] ?? null) ?: app(PaymentSettings::class)->get('haoxpay_return_url'),
+                'redirectUrl' => ($input['returnUrl'] ?? null) ?: $this->settings->get('haoxpay_return_url'),
             ];
         }
 
@@ -145,7 +145,8 @@ class HaoxPayService implements PaymentGateway
         $referenceId = trim((string) ($params['referenceId'] ?? ''));
 
         $applied = DB::transaction(function () use ($type, $params, $referenceId) {
-            $order = OkpayOrder::where('gateway', $this->name())
+            $order = OkpayOrder::ofAccount($this->settings->accountId())
+                ->where('gateway', $this->name())
                 ->where('type', $type)
                 ->where('out_trade_no', $referenceId)
                 ->lockForUpdate()
@@ -197,6 +198,11 @@ class HaoxPayService implements PaymentGateway
         return $this->fromMinor($currency, $response['data']['balance']);
     }
 
+    public function utrCurrencies(): array
+    {
+        return self::UTR_CURRENCIES;
+    }
+
     public function submitUtr(OkpayOrder $order, string $utr): array
     {
         if (! in_array($order->currency, self::UTR_CURRENCIES, true)) {
@@ -223,6 +229,7 @@ class HaoxPayService implements PaymentGateway
 
         $order = OkpayOrder::create([
             'user_id' => $userId,
+            'account_id' => $this->settings->accountId(),
             'gateway' => $this->name(),
             'type' => $type,
             'out_trade_no' => $params['referenceId'],

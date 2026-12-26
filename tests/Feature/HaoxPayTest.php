@@ -235,7 +235,7 @@ class HaoxPayTest extends TestCase
 
     public function test_dashboard_gets_the_pkr_bank_codes_for_the_payout_dropdown(): void
     {
-        $this->actingAs(User::factory()->create())->get('/okpay')
+        $this->actingAs(User::factory()->create())->get('/okpay/pay-out')
             ->assertOk()
             ->assertSee('"MEEZAN_BANK":"Meezan Bank Limited"', false)
             ->assertSee('"UNITED_BANK_LIMITED":"United Bank Limited"', false);
@@ -248,7 +248,7 @@ class HaoxPayTest extends TestCase
         $this->actingAs($admin)->get('/okpay/settings')
             ->assertOk()
             ->assertSee('OKPAY credentials')
-            ->assertSee('<option value="haoxpay"', false);
+            ->assertSee('/okpay/settings?gateway=haoxpay');
 
         $this->actingAs($admin)->get('/okpay/settings?gateway=haoxpay')
             ->assertOk()
@@ -283,8 +283,8 @@ class HaoxPayTest extends TestCase
         $this->actingAs($admin)->get('/okpay')
             ->assertOk()
             ->assertSee('data-gateway="haoxpay"', false)
-            ->assertSee('Deposits paid · 24h')
-            ->assertSee('HaoxPay <b>1</b>', false)
+            ->assertSee('Received, last 24 hours')
+            ->assertSee('100.00 <small>BDT</small>', false)
             ->assertSee($order->out_trade_no);
 
         $this->actingAs($admin)->getJson('/okpay/balance?gateway=haoxpay&currency=BDT')

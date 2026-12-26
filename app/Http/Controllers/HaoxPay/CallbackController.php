@@ -4,7 +4,7 @@ namespace App\Http\Controllers\HaoxPay;
 
 use App\Http\Controllers\Controller;
 use App\Models\OkpayOrder;
-use App\Services\HaoxPay\HaoxPayService;
+use App\Services\Payments\Gateways;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 
@@ -15,7 +15,7 @@ use Illuminate\Http\Response;
  */
 class CallbackController extends Controller
 {
-    public function __construct(private HaoxPayService $haoxpay)
+    public function __construct(private Gateways $gateways)
     {
     }
 
@@ -31,7 +31,9 @@ class CallbackController extends Controller
 
     private function handle(Request $request, string $type): Response
     {
-        $ok = $this->haoxpay->handleCallback($type, $this->rawParams($request));
+        $params = $this->rawParams($request);
+        $ok = $this->gateways->forCallback(Gateways::HAOXPAY, $type, $params['referenceId'] ?? null)
+            ->handleCallback($type, $params);
 
         return response($ok ? 'SUCCESS' : 'FAIL', $ok ? 200 : 400)
             ->header('Content-Type', 'text/plain');

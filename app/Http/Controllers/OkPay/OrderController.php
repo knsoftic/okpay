@@ -18,7 +18,8 @@ use Illuminate\Validation\Rule;
 
 /**
  * This app's API (/api/okpay/...) for your website or app. Works with every
- * gateway: send "gateway" = okpay (default) or haoxpay.
+ * gateway: send "gateway" = okpay (default) or haoxpay. It uses the main
+ * account's credentials and sees only the main account's orders.
  */
 class OrderController extends Controller
 {
@@ -45,7 +46,7 @@ class OrderController extends Controller
     /** GET /api/okpay/orders/{outTradeNo}?refresh=1 — show an order, optionally re-checking its gateway. */
     public function show(Request $request, string $outTradeNo): JsonResponse
     {
-        $order = OkpayOrder::where('out_trade_no', $outTradeNo)->firstOrFail();
+        $order = OkpayOrder::ofAccount(null)->where('out_trade_no', $outTradeNo)->firstOrFail();
 
         if ($request->boolean('refresh')) {
             try {
@@ -95,11 +96,11 @@ class OrderController extends Controller
     public function utrRepair(Request $request): JsonResponse
     {
         $data = $request->validate([
-            'out_trade_no' => ['required', 'string', Rule::exists('okpay_orders', 'out_trade_no')->where('type', OkpayOrder::TYPE_PAYIN)],
+            'out_trade_no' => ['required', 'string', Rule::exists('okpay_orders', 'out_trade_no')->where('type', OkpayOrder::TYPE_PAYIN)->whereNull('account_id')],
             'utr' => ['required', 'string', 'max:64'],
         ]);
 
-        $order = OkpayOrder::where('out_trade_no', $data['out_trade_no'])->firstOrFail();
+        $order = OkpayOrder::ofAccount(null)->where('out_trade_no', $data['out_trade_no'])->firstOrFail();
 
         try {
             $result = $this->gateways->for($order)->submitUtr($order, $data['utr']);

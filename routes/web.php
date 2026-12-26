@@ -1,17 +1,21 @@
 <?php
 
+use App\Http\Controllers\Admin\AccountController;
 use App\Http\Controllers\Admin\AdminSetupController;
 use App\Http\Controllers\Admin\AuthController;
 use App\Http\Controllers\OkPay\DashboardController;
 use App\Http\Controllers\OkPay\MockGatewayController;
+use App\Http\Controllers\OkPay\PanelOrderController;
 use App\Http\Controllers\OkPay\SettingsController;
+use App\Http\Middleware\AdminOnly;
+use App\Http\Middleware\OpenWorkspace;
 use App\Services\Payments\Gateways;
 use Illuminate\Support\Facades\Route;
 
 Route::redirect('/', '/okpay');
 
-// Admin login with a 4-digit PIN (locked for a few minutes after 5 wrong PINs).
-// The PIN is set from the one-time link below.
+// Login with a 4-digit PIN, for the admin and for every account (locked for a
+// few minutes after 5 wrong PINs). The admin PIN is set from the one-time link below.
 Route::middleware('guest')->group(function () {
     Route::get('login', [AuthController::class, 'create'])->name('login');
     Route::post('login', [AuthController::class, 'store'])->name('login.store');
@@ -24,21 +28,52 @@ Route::middleware('signed:relative')->controller(AdminSetupController::class)->g
     Route::post('admin/setup', 'store')->middleware('throttle:5,1')->name('admin.setup.store');
 });
 
-// Admin panel: dashboard (balance, orders, test deposit/payout) and Settings for each gateway.
-Route::middleware('auth')->prefix('okpay')->name('okpay.web.')->group(function () {
+// The pages that work with money: overview with live balance, pay in, pay out, orders.
+$workspacePages = function () {
     Route::controller(DashboardController::class)->group(function () {
         Route::get('/', 'index')->name('index');
         Route::get('balance', 'balance')->name('balance');
-        Route::post('payin', 'payin')->name('payin');
-        Route::post('payout', 'payout')->name('payout');
-        Route::post('orders/{outTradeNo}/refresh', 'refresh')->name('refresh');
     });
 
-    Route::controller(SettingsController::class)->group(function () {
-        Route::get('settings', 'edit')->name('settings');
-        Route::put('settings/{gateway}', 'update')->whereIn('gateway', [Gateways::OKPAY, Gateways::HAOXPAY])->name('settings.update');
-        Route::post('settings/api-token', 'regenerateToken')->name('settings.token');
-        Route::put('settings/pin', 'updatePin')->name('settings.pin');
+    Route::controller(PanelOrderController::class)->group(function () {
+        Route::get('pay-in', 'payinForm')->name('payin.form');
+        Route::post('payin', 'payin')->name('payin');
+        Route::get('pay-out', 'payoutForm')->name('payout.form');
+        Route::post('payout', 'payout')->name('payout');
+        Route::get('orders', 'index')->name('orders');
+        Route::get('orders/{outTradeNo}', 'show')->name('order');
+        Route::post('orders/{outTradeNo}/refresh', 'refresh')->name('refresh');
+        Route::post('orders/{outTradeNo}/utr', 'utr')->name('utr');
+    });
+};
+
+Route::middleware(['auth', OpenWorkspace::class])->prefix('okpay')->name('okpay.web.')->group(function () use ($workspacePages) {
+    // Your own account: the logged-in account's, or the main account for the admin.
+    Route::group([], $workspacePages);
+
+    Route::middleware(AdminOnly::class)->group(function () use ($workspacePages) {
+        // Settings of the main account: gateway credentials, API token, admin PIN.
+        Route::controller(SettingsController::class)->group(function () {
+            Route::get('settings', 'edit')->name('settings');
+            Route::put('settings/{gateway}', 'update')->whereIn('gateway', [Gateways::OKPAY, Gateways::HAOXPAY])->name('settings.update');
+            Route::post('settings/api-token', 'regenerateToken')->name('settings.token');
+            Route::put('settings/pin', 'updatePin')->name('settings.pin');
+        });
+
+        // Accounts: each with its own PIN and its own gateway credentials.
+        Route::controller(AccountController::class)->prefix('accounts')->name('accounts.')->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::get('create', 'create')->name('create');
+            Route::post('/', 'store')->name('store');
+            Route::get('{account}/edit', 'edit')->whereNumber('account')->name('edit');
+            Route::put('{account}', 'update')->whereNumber('account')->name('update');
+            Route::put('{account}/gateways/{gateway}', 'updateGateway')->whereNumber('account')
+                ->whereIn('gateway', [Gateways::OKPAY, Gateways::HAOXPAY])->name('gateway');
+            Route::post('{account}/status', 'updateStatus')->whereNumber('account')->name('status');
+        });
+
+        // The same pages as above, opened by the admin for one account.
+        Route::prefix('accounts/{workspace}')->whereNumber('workspace')->name('account.')->group($workspacePages);
     });
 });
 

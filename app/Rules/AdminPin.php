@@ -5,7 +5,7 @@ namespace App\Rules;
 use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 
-/** The admin panel PIN: exactly 4 digits, and not an obvious one like 0000 or 1234. */
+/** A login PIN (admin or account): exactly 4 digits, and not an obvious one like 0000 or 1234. */
 class AdminPin implements ValidationRule
 {
     public function validate(string $attribute, mixed $value, Closure $fail): void

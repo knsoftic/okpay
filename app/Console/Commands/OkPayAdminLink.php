@@ -21,7 +21,7 @@ class OkPayAdminLink extends Command
 
     public function handle(): int
     {
-        if ($this->option('if-none') && User::query()->exists()) {
+        if ($this->option('if-none') && User::admin() !== null) {
             $this->line('The admin PIN is already set. Log in at '.$this->absolute(route('login', absolute: false)));
 
             return self::SUCCESS;

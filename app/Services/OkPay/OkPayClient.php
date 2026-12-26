@@ -21,11 +21,9 @@ class OkPayClient
     ) {
     }
 
-    /** Build the client from the admin panel's settings, falling back to .env. */
-    public static function fromConfig(): self
+    /** Build the client from one account's credentials. */
+    public static function fromSettings(PaymentSettings $settings): self
     {
-        $settings = app(PaymentSettings::class);
-
         return new self(
             $settings->get('base_url'),
             $settings->get('mch_id'),

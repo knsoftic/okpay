@@ -4,6 +4,20 @@ Laravel 12 + MySQL (`okpay` database). Two payment gateways side by side:
 **OKPAY** (its Postman docs) and **HaoxPay** (https://haoxpay.mintlify.site/common/en).
 Each order is saved with its `gateway`, and both use the same dashboard, API and orders table.
 
+## Admin and accounts
+
+Everyone logs in at `/login` with a 4-digit PIN; the PIN alone says who it is, so no two may be the same.
+
+- **Admin**: creates accounts (Accounts > New account) with a name, a PIN and that account's HaoxPay and/or OKPAY
+  credentials, changes them later, switches accounts off and on, and can open an account and work in it (a yellow
+  bar says so). The admin's own credentials (Settings) are the "main account".
+- **Account**: pay in, pay out, live balance and orders (search, check status, send a transaction ID) through its own
+  credentials. It can't see or change credentials, and sees only its own orders.
+
+Credentials of an account are saved encrypted in `account_settings` and never fall back to `.env` or to the main
+account. Orders carry `account_id` (empty = main account); callbacks and `okpay:sync` use the credentials of the
+account that made the order. The callback URLs and the server IP to whitelist are the same for every account.
+
 ## Setup
 
 1. Set the admin PIN: `php artisan okpay:admin-link` prints a one-time link (valid 60 minutes).
@@ -40,19 +54,23 @@ Each order is saved with its `gateway`, and both use the same dashboard, API and
 
 To update after new code is pushed to GitHub, run the same command again.
 
-## Admin panel and mock gateway
+## Panel pages and mock gateway
 
-`/okpay` (after login): a live balance card for each gateway (pick the currency; it asks the gateway
-every 15 seconds while the page is open, through `/okpay/balance`, cached for 10 seconds), order counts,
-forms to create a deposit or payout (OKPAY / HaoxPay toggle), and the latest orders with a gateway filter.
-`/okpay/settings`: a gateway dropdown (OKPAY / HaoxPay) that opens that gateway's credentials,
-callback URLs and server IP; plus the API token (show, copy, replace) and the admin PIN.
+The same pages for the main account (`/okpay/...`) and, for the admin, for one account (`/okpay/accounts/{id}/...`):
+
+- Overview: a live balance card per gateway (asks the gateway every 15 seconds while the page is open, through
+  `balance`, cached for 10 seconds per account), totals of the last 24 hours, latest orders.
+- `pay-in`: makes a deposit and shows its payment link. `pay-out`: shows a summary to confirm, then sends.
+  Each opened form can be sent once, so a double click can't pay twice.
+- `orders`: search and filters; an exact order number or transaction ID opens the order, where its status can be checked.
+
+Admin only: `/okpay/accounts` and `/okpay/settings` (main account credentials, API token, admin PIN).
 Locally: http://localhost/okpay/public/login
 
 Right now `.env` points `OKPAY_BASE_URL` at a **mock gateway** inside this app (`/okpay-mock`), so
 the whole flow works without real credentials: deposit → fake cashier page → signed callback →
-order becomes success. For payouts, the "Mock: paid / Mock: fail" buttons act as OKPAY.
-Put the real OKPAY values in Settings and the same dashboard talks to real OKPAY.
+order becomes success. For payouts, the "Paid / Failed" buttons on the order page act as OKPAY.
+Put the real OKPAY values in Settings and the same panel talks to real OKPAY.
 
 The mock has no login, so its routes only exist when `APP_ENV` is `local` or `testing`
 (see `routes/web.php`). Never deploy with `APP_ENV=local`.
@@ -61,7 +79,7 @@ The mock has no login, so its routes only exist when `APP_ENV` is `local` or `te
 
 All except callbacks need `Authorization: Bearer <API token>` (the token shown in Settings).
 Send `gateway=okpay` (default) or `gateway=haoxpay` to pick the gateway; for an existing order the
-saved gateway is used.
+saved gateway is used. The API works with the main account only.
 
 | Method | Path | What |
 |---|---|---|
@@ -113,10 +131,12 @@ Credit the user's balance there on payin `success` (use `pay_money`), and refund
 - `app/Services/OkPay/OkPayClient.php`: HTTP calls to OKPAY
 - `app/Services/OkPay/OkPayService.php`: orders, callbacks, status queries
 - `app/Services/HaoxPay/*`: HaoxPay signer (MD5 uppercase), client (JSON) and service
-- `app/Services/Payments/Gateways.php`: picks OKPAY or HaoxPay (`PaymentGateway` interface)
-- `app/Services/Payments/PaymentSettings.php`: settings from the admin panel, falling back to `.env`
-- `app/Http/Controllers/Admin/*`: PIN login (with lockout) and the one-time PIN setup link
-- `app/Http/Controllers/OkPay/*`: API + OKPAY callback controllers, `routes/api.php`
+- `app/Services/Payments/Gateways.php`: picks OKPAY or HaoxPay (`PaymentGateway` interface) with one account's credentials
+- `app/Services/Payments/PaymentSettings.php`: credentials of the main account (falling back to `.env`) or of one account
+- `app/Support/Workspace.php` + `app/Http/Middleware/OpenWorkspace.php`: whose account a panel page works with
+- `app/Http/Controllers/Admin/*`: PIN login (with lockout), accounts, and the one-time PIN setup link
+- `app/Http/Controllers/OkPay/*`: panel pages, API and OKPAY callback controllers
+- `public/css/panel.css`, `public/js/panel.js`, `resources/views/okpay/*`: the panel's look
 - `app/Http/Controllers/HaoxPay/CallbackController.php`: HaoxPay callbacks
 - `app/Console/Commands/OkPaySync.php`: `php artisan okpay:sync`
 - `app/Console/Commands/OkPayAdminLink.php`: `php artisan okpay:admin-link`

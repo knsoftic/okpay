@@ -25,7 +25,7 @@ class OkPayService implements PaymentGateway
      */
     private const FAILURE_CODES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 15, 16, 17];
 
-    public function __construct(private OkPayClient $client)
+    public function __construct(private OkPayClient $client, private PaymentSettings $settings)
     {
     }
 
@@ -73,6 +73,11 @@ class OkPayService implements PaymentGateway
         return (string) ($row['balance'] ?? '0');
     }
 
+    public function utrCurrencies(): array
+    {
+        return ['INR'];
+    }
+
     public function submitUtr(OkpayOrder $order, string $utr): array
     {
         $response = $this->client->utrRepair($order->out_trade_no, $utr);
@@ -94,7 +99,7 @@ class OkPayService implements PaymentGateway
             'pay_type' => $input['pay_type'],
             'money' => (string) (int) $input['money'],
             'notify_url' => config('okpay.payin_notify_url') ?: route('okpay.callback.payin'),
-            'returnUrl' => ($input['returnUrl'] ?? null) ?: app(PaymentSettings::class)->get('return_url'),
+            'returnUrl' => ($input['returnUrl'] ?? null) ?: $this->settings->get('return_url'),
         ] + Arr::only($input, ['attach', 'phone', 'reserve1', 'reserve2', 'reserve3', 'realname', 'email']);
 
         return $this->submit(OkpayOrder::TYPE_PAYIN, $params, $userId, fn (array $p) => $this->client->collect($p));
@@ -135,7 +140,8 @@ class OkPayService implements PaymentGateway
         $outTradeNo = trim((string) ($params['out_trade_no'] ?? ''));
 
         $applied = DB::transaction(function () use ($type, $params, $outTradeNo) {
-            $order = OkpayOrder::where('gateway', $this->name())
+            $order = OkpayOrder::ofAccount($this->settings->accountId())
+                ->where('gateway', $this->name())
                 ->where('type', $type)
                 ->where('out_trade_no', $outTradeNo)
                 ->lockForUpdate()
@@ -201,6 +207,7 @@ class OkPayService implements PaymentGateway
 
         $order = OkpayOrder::create([
             'user_id' => $userId,
+            'account_id' => $this->settings->accountId(),
             'gateway' => $this->name(),
             'type' => $type,
             'out_trade_no' => $params['out_trade_no'],

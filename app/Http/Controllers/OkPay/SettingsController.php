@@ -4,6 +4,7 @@ namespace App\Http\Controllers\OkPay;
 
 use App\Http\Controllers\Controller;
 use App\Rules\AdminPin;
+use App\Rules\FreePin;
 use App\Services\Payments\Gateways;
 use App\Services\Payments\PaymentSettings;
 use Illuminate\Http\RedirectResponse;
@@ -12,24 +13,14 @@ use Illuminate\Support\Str;
 use Illuminate\View\View;
 
 /**
- * Admin panel Settings: each gateway's credentials (picked from a dropdown),
- * this app's API token, and the admin PIN.
+ * Admin panel Settings: the main account's gateway credentials, this app's
+ * API token, and the admin PIN. The credentials form (rules, texts, callback
+ * addresses) is shared with the accounts.
  */
 class SettingsController extends Controller
 {
-    /** Form field => setting key, per gateway. */
-    private const FIELDS = [
-        Gateways::OKPAY => [
-            'base_url' => 'base_url', 'merchant_id' => 'mch_id', 'secret_key' => 'secret_key', 'return_url' => 'return_url',
-        ],
-        Gateways::HAOXPAY => [
-            'base_url' => 'haoxpay_base_url', 'merchant_id' => 'haoxpay_merchant_id',
-            'secret_key' => 'haoxpay_secret_key', 'return_url' => 'haoxpay_return_url',
-        ],
-    ];
-
     /** Labels and hints that differ per gateway. */
-    private const TEXT = [
+    public const TEXT = [
         Gateways::OKPAY => [
             'base_url' => 'Gateway URL', 'merchant_id' => 'Merchant ID (mchId)',
             'return_hint' => 'Where the customer goes after paying a deposit.',
@@ -38,7 +29,7 @@ class SettingsController extends Controller
         Gateways::HAOXPAY => [
             'base_url' => 'API domain', 'merchant_id' => 'Merchant ID (merchantId)',
             'return_hint' => 'Where the customer goes after paying (used for BDT and IDR deposits).',
-            'note' => 'Your merchant ID and secret key are in the HaoxPay merchant backend: https://merchant.skpay.pro',
+            'note' => 'The merchant ID and secret key are in the HaoxPay merchant backend: https://merchant.skpay.pro',
         ],
     ];
 
@@ -46,79 +37,76 @@ class SettingsController extends Controller
     {
     }
 
+    /** Validation rules of a credentials form. */
+    public static function rules(string $prefix = '', bool $secretRequired = false): array
+    {
+        return [
+            $prefix.'base_url' => ['required', 'url:http,https', 'max:255'],
+            $prefix.'merchant_id' => ['required', 'string', 'max:100'],
+            $prefix.'secret_key' => [$secretRequired ? 'required' : 'nullable', 'string', 'max:255'],
+            $prefix.'return_url' => ['nullable', 'url:http,https', 'max:255'],
+        ];
+    }
+
+    /** Field names for the error messages of a credentials form. */
+    public static function names(string $gateway, string $prefix = ''): array
+    {
+        $label = app(Gateways::class)->labels()[$gateway];
+
+        return [
+            $prefix.'base_url' => $label.' '.self::TEXT[$gateway]['base_url'],
+            $prefix.'merchant_id' => $label.' merchant ID',
+            $prefix.'secret_key' => $label.' secret key',
+            $prefix.'return_url' => $label.' return URL',
+        ];
+    }
+
+    /** Addresses the gateway sends payment results to (the same for every account). */
+    public static function callbacks(string $gateway): array
+    {
+        return [
+            'Pay in' => config("{$gateway}.payin_notify_url") ?: route("{$gateway}.callback.payin"),
+            'Pay out' => config("{$gateway}.payout_notify_url") ?: route("{$gateway}.callback.payout"),
+        ];
+    }
+
     public function edit(Request $request): View
     {
-        $gateway = array_key_exists((string) $request->query('gateway'), self::FIELDS) ? $request->query('gateway') : Gateways::OKPAY;
-        $keys = self::FIELDS[$gateway];
-        $secret = (string) $this->settings->get($keys['secret_key']);
+        $gateway = array_key_exists((string) $request->query('gateway'), self::TEXT) ? $request->query('gateway') : Gateways::OKPAY;
 
         return view('okpay.settings', [
             'gatewayLabels' => $this->gateways->labels(),
             'gateway' => $gateway,
-            'label' => $this->gateways->get($gateway)->label(),
+            'label' => $this->gateways->labels()[$gateway],
             'text' => self::TEXT[$gateway],
-            'values' => [
-                'base_url' => $this->settings->get($keys['base_url']),
-                'merchant_id' => $this->settings->get($keys['merchant_id']),
-                'return_url' => $this->settings->get($keys['return_url']),
-            ],
-            'sources' => collect($keys)->map(fn ($key) => $this->settings->source($key)),
-            'secretHint' => $secret === '' ? null : '••••'.substr($secret, -4),
+            'values' => $this->settings->forForm($gateway),
             'apiToken' => $this->settings->get('api_token'),
-            'callbacks' => [
-                'PayIn' => config("{$gateway}.payin_notify_url") ?: route("{$gateway}.callback.payin"),
-                'PayOut' => config("{$gateway}.payout_notify_url") ?: route("{$gateway}.callback.payout"),
-            ],
+            'callbacks' => self::callbacks($gateway),
             'serverIp' => request()->server('SERVER_ADDR'),
         ]);
     }
 
     public function update(Request $request, string $gateway): RedirectResponse
     {
-        $keys = self::FIELDS[$gateway];
-        $hasSecret = $this->settings->get($keys['secret_key']) !== null;
-
-        $data = $request->validate([
-            'base_url' => ['required', 'url:http,https', 'max:255'],
-            'merchant_id' => ['required', 'string', 'max:100'],
-            'secret_key' => [$hasSecret ? 'nullable' : 'required', 'string', 'max:255'],
-            'return_url' => ['nullable', 'url:http,https', 'max:255'],
-        ], [], [
-            'base_url' => strtolower(self::TEXT[$gateway]['base_url']),
-            'merchant_id' => 'merchant ID',
-            'secret_key' => 'secret key',
-            'return_url' => 'return URL',
-        ]);
-
-        $data['base_url'] = rtrim($data['base_url'], '/');
-
-        // An empty secret field means "keep the saved one".
-        if (blank($data['secret_key'] ?? null)) {
-            unset($data['secret_key']);
-        }
-
-        $values = [];
-        foreach ($data as $field => $value) {
-            $values[$keys[$field]] = $value;
-        }
-        $this->settings->save($values);
-
-        $label = $this->gateways->get($gateway)->label();
+        $data = $request->validate(
+            self::rules(secretRequired: $this->settings->forForm($gateway)['secret_hint'] === null), [], self::names($gateway)
+        );
+        $this->settings->saveGateway($gateway, $data);
 
         return redirect()->route('okpay.web.settings', ['gateway' => $gateway])
-            ->with('success', "{$label} settings saved. The balance on the dashboard shows whether they work.");
+            ->with('success', "{$this->gateways->labels()[$gateway]} settings saved. The balance on the overview shows whether they work.");
     }
 
     public function updatePin(Request $request): RedirectResponse
     {
         $data = $request->validate([
             'current_pin' => ['required', 'current_password'],
-            'pin' => ['required', 'confirmed', new AdminPin],
+            'pin' => ['required', 'confirmed', new AdminPin, new FreePin($request->user()->id)],
         ], [
             'current_pin.current_password' => 'The current PIN is wrong.',
         ]);
 
-        $request->user()->update(['password' => $data['pin']]);
+        $request->user()->setPin($data['pin'])->save();
 
         return redirect()->route('okpay.web.settings')->with('success', 'Admin PIN changed.');
     }

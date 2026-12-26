@@ -22,11 +22,9 @@ class HaoxPayClient
     ) {
     }
 
-    /** Build the client from the admin panel's settings, falling back to .env. */
-    public static function fromSettings(): self
+    /** Build the client from one account's credentials. */
+    public static function fromSettings(PaymentSettings $settings): self
     {
-        $settings = app(PaymentSettings::class);
-
         return new self(
             $settings->get('haoxpay_base_url'),
             $settings->get('haoxpay_merchant_id'),

@@ -16,7 +16,7 @@ class OkpayOrder extends Model
     public const STATUS_FAILED = 'failed';
 
     protected $fillable = [
-        'user_id', 'gateway', 'type', 'out_trade_no', 'transaction_id', 'currency', 'pay_type',
+        'user_id', 'account_id', 'gateway', 'type', 'out_trade_no', 'transaction_id', 'currency', 'pay_type',
         'money', 'pay_money', 'real_money', 'ratio', 'single_ratio', 'status',
         'account', 'user_name', 'pay_url', 'attach', 'api_code', 'api_msg',
         'request_payload', 'response_payload', 'callback_payload',
@@ -68,6 +68,18 @@ class OkpayOrder extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /** The account whose gateway credentials made this order; null = the main account. */
+    public function account(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'account_id');
+    }
+
+    /** Orders of one account; null = the main account. */
+    public function scopeOfAccount(Builder $query, ?int $accountId): Builder
+    {
+        return $accountId === null ? $query->whereNull('account_id') : $query->where('account_id', $accountId);
     }
 
     public function isPayin(): bool

@@ -17,6 +17,11 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->validateCsrfTokens(except: ['okpay-mock/v1/*']);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        // Never keep these in the session when a form comes back with errors.
+        $exceptions->dontFlash([
+            'pin', 'pin_confirmation', 'current_pin', 'secret_key', 'okpay.secret_key', 'haoxpay.secret_key',
+        ]);
+
         // Always answer /api/* with JSON (validation errors, 404s, ...).
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson()

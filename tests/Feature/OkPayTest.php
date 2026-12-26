@@ -127,7 +127,7 @@ class OkPayTest extends TestCase
             ->assertOk()
             ->assertSee('OKPAY balance')
             ->assertSee('HaoxPay balance')
-            ->assertSee('Pending orders')
+            ->assertSee('Pending now')
             ->assertSee($order->out_trade_no);
         Http::assertNothingSent();
 
